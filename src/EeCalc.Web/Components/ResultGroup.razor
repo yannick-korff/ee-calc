@@ -1,0 +1,74 @@
+@inject IJSRuntime JS
+
+<div class="@(IsWide ? "result-group wide" : "result-group")">
+    <h3>@Title</h3>
+    <table>
+        @foreach (ResultRow row in Rows)
+        {
+            <tr class="@RowClass(row)">
+                @if (HasLabels)
+                {
+                    <td class="label"><SubscriptText Text="@(row.Label ?? "")" /></td>
+                }
+                @* A button, so the value can also be copied with the keyboard (Tab, then Enter or Space). *@
+                <td class="value @(row == copiedRow ? "copied" : null)">
+                    <button class="value-button" title="Click to copy" aria-label="Copy @row.Value @row.Unit"
+                            @onclick="() => CopyToClipboard(row)">@row.Value</button>
+                </td>
+                <td class="unit">@row.Unit</td>
+            </tr>
+        }
+    </table>
+
+    @* Tells a screen reader that the value was copied. *@
+    <span class="visually-hidden" role="status">@(copiedRow is null ? "" : "Copied")</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Title { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ResultRow> Rows { get; set; } = [];
+
+    /// <summary>
+    /// A wide group takes the full width of the card, for long lists with long labels.
+    /// The other groups are then placed below it.
+    /// </summary>
+    [Parameter]
+    public bool IsWide { get; set; }
+
+    private ResultRow? copiedRow;
+
+    private bool HasLabels => Rows.Any(row => row.Label is not null);
+
+    /// <summary>
+    /// The class of a marked row. app.css draws the marks, so they are not copied with the value.
+    /// </summary>
+    private static string? RowClass(ResultRow row) => row.Mark switch
+    {
+        RowMark.Result => "marked-result",
+        RowMark.Input => "marked-input",
+        _ => null,
+    };
+
+    private async Task CopyToClipboard(ResultRow row)
+    {
+        try
+        {
+            // The copy gets the ASCII minus, because spreadsheets do not read "−" as a sign.
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", row.Value.Replace('−', '-'));
+        }
+        catch (JSException)
+        {
+            // The clipboard is not available, for example on pages without HTTPS.
+            return;
+        }
+
+        copiedRow = row;
+        StateHasChanged();
+
+        await Task.Delay(700);
+        copiedRow = null;
+    }
+}

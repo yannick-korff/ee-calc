@@ -1,0 +1,140 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    The card combines two complex numbers, for example impedances or phasors, in cartesian or polar form. Switching the form converts
+    the value, so the card also works as a converter. ∥ is the parallel connection z₁·z₂ / (z₁ + z₂).
+</p>
+
+<ComplexInput Name="First number" Symbol="z₁" Entry="first" OnChange="Calculate" />
+<ComplexInput Name="Second number" Symbol="z₂" Entry="second" OnChange="Calculate" />
+
+<div class="input-row">
+    <label>
+        Operation
+        <select @bind="operation" @bind:after="Calculate">
+            <option value="@Operation.Add">z₁ + z₂</option>
+            <option value="@Operation.Subtract">z₁ − z₂</option>
+            <option value="@Operation.Multiply">z₁ · z₂</option>
+            <option value="@Operation.Divide">z₁ / z₂</option>
+            <option value="@Operation.Parallel">z₁ ∥ z₂</option>
+        </select>
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Result z" Rows="resultRows" />
+            <ResultGroup Title="Inputs" Rows="inputRows" />
+        </div>
+        <p class="formula">a + jb = |z|·(cos φ + j·sin φ), |z| = √(a² + b²), φ = atan2(b, a)</p>
+
+        <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="The two numbers and the result in the complex plane." />
+    </div>
+}
+
+@code {
+    private enum Operation
+    {
+        Add,
+        Subtract,
+        Multiply,
+        Divide,
+        Parallel,
+    }
+
+    private readonly ComplexEntry first = new(ComplexForm.Cartesian, "3", "4");
+    private readonly ComplexEntry second = new(ComplexForm.Polar, "10", "-30");
+    private Operation operation = Operation.Add;
+
+    private List<ResultRow> resultRows = [];
+    private List<ResultRow> inputRows = [];
+    private List<PhasorArrow> arrows = [];
+    private List<(string, CurveStyle)> legend = [];
+
+    protected override void ClearResults()
+    {
+        resultRows = [];
+        inputRows = [];
+        arrows = [];
+        legend = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!first.TryRead("z₁", out Complex z1, out errorMessage)
+            || !second.TryRead("z₂", out Complex z2, out errorMessage))
+        {
+            return;
+        }
+
+        if (operation == Operation.Divide && z2 == Complex.Zero)
+        {
+            errorMessage = "Division by zero: z₂ must not be 0.";
+            return;
+        }
+
+        // 0 ∥ 0 is two short circuits and gives 0 below. Only two non-zero values that cancel are infinite.
+        if (operation == Operation.Parallel && z1 != Complex.Zero && z2 != Complex.Zero && z1 + z2 == Complex.Zero)
+        {
+            errorMessage = "z₁ + z₂ is zero, so the parallel connection is infinite (resonance).";
+            return;
+        }
+
+        Complex result = operation switch
+        {
+            Operation.Add => z1 + z2,
+            Operation.Subtract => z1 - z2,
+            Operation.Multiply => z1 * z2,
+            Operation.Divide => z1 / z2,
+            // 1/(1/z₁ + 1/z₂) does not overflow for large values like z₁·z₂ would. A zero shorts the pair.
+            _ => z1 == Complex.Zero || z2 == Complex.Zero ? Complex.Zero : 1 / (1 / z1 + 1 / z2),
+        };
+
+        if (!Phasor.IsFinite(result) || !double.IsFinite(result.Magnitude))
+        {
+            errorMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        resultRows = [.. ResultRow.ComplexBothForms(result, "", "z", mark: RowMark.Result)];
+        inputRows =
+        [
+            .. ResultRow.ComplexBothForms(z1, "", "z₁", mark: RowMark.Input),
+            .. ResultRow.ComplexBothForms(z2, "", "z₂", mark: RowMark.Input),
+        ];
+
+        // Products and quotients have another unit than the inputs, so the result gets its own scale then.
+        string resultGroup = operation is Operation.Multiply or Operation.Divide ? "result" : "";
+
+        arrows =
+        [
+            PhasorArrow.FromOrigin(z1, "z₁", CurveStyle.Dashed),
+            PhasorArrow.FromOrigin(z2, "z₂", CurveStyle.Dotted),
+            PhasorArrow.FromOrigin(result, "z", CurveStyle.Main, resultGroup),
+        ];
+        legend = resultGroup.Length > 0
+            ? [("z₁", CurveStyle.Dashed), ("z₂", CurveStyle.Dotted), ("z (own scale)", CurveStyle.Main)]
+            : [("z₁", CurveStyle.Dashed), ("z₂", CurveStyle.Dotted), ("z", CurveStyle.Main)];
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues { ["operation"] = operation.ToString() };
+        first.Save(values, "firstNumber");
+        second.Save(values, "secondNumber");
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        operation = values.GetEnum("operation", operation);
+        first.Load(values, "firstNumber");
+        second.Load(values, "secondNumber");
+    }
+}

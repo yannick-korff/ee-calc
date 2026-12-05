@@ -1,0 +1,95 @@
+# The app is only published if all tests pass. Pull requests are tested but not published.
+
+name: Test and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A new push cancels the older run of the same branch, including its deployment.
+# Otherwise the older run could finish last and publish the older version.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Only reading by default. The rights to publish are given to the deploy job alone,
+# so the tests of a pull request run without them.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # The SDK version comes from global.json, so every run builds with the same SDK.
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Run unit tests
+        run: dotnet test EeCalc.slnx --configuration Release
+
+  build:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Publish the Blazor app
+        run: dotnet publish src/EeCalc.Web/EeCalc.Web.csproj --configuration Release --output publish
+
+      # GitHub Pages serves the app from a sub path like /ee-calc/ instead of /.
+      # Blazor loads its files relative to the base path. So it has to match the repository name.
+      # sed changes nothing if the tag in index.html is written differently. Without the grep check,
+      # the site would be published and only show the loading circle.
+      - name: Set the base path to the repository name
+        run: |
+          sed -i 's|<base href="/" />|<base href="/${{ github.event.repository.name }}/" />|' publish/wwwroot/index.html
+          grep -q '<base href="/${{ github.event.repository.name }}/" />' publish/wwwroot/index.html
+
+      # app.css keeps its name, because the fingerprint placeholder of .NET does not work in a <link>.
+      # The commit in the address makes it a new file for the browser after every deploy.
+      # So no old copy from the cache is mixed with the new page. grep fails the step if sed found nothing.
+      - name: Load the new app.css after every deploy
+        run: |
+          sed -i 's|href="css/app.css"|href="css/app.css?v=${{ github.sha }}"|' publish/wwwroot/index.html
+          grep -q 'href="css/app.css?v=${{ github.sha }}"' publish/wwwroot/index.html
+
+      # GitHub Pages shows 404.html for unknown paths. A copy of index.html lets Blazor
+      # handle these paths itself, so a reload on a sub page still works.
+      - name: Add a fallback page for unknown paths
+        run: cp publish/wwwroot/index.html publish/wwwroot/404.html
+
+      # A site published by a workflow is not processed by Jekyll, so the folder "_framework"
+      # of Blazor is served as it is, without a .nojekyll file.
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: publish/wwwroot
+
+  # A separate job, because deploy-pages in the same job often does not find the artifact
+  # uploaded before it (https://github.com/actions/deploy-pages/issues/451).
+  # A failed deploy can then be re-run alone without building again.
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

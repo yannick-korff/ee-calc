@@ -1,0 +1,398 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card reads the value of a resistor from its colour bands and finds the bands for a value (IEC 60062). Read from the end
+    where the bands sit closer together: two or three digits, the multiplier, the tolerance and, on resistors with six bands,
+    the temperature coefficient (TCR). Without a tolerance band, the tolerance is ±20 %.
+</p>
+
+<div class="input-row">
+    <label>
+        Given
+        <select @bind="FromColorsChoice" @bind:after="Calculate">
+            <option value="true">Colours</option>
+            <option value="false">Value</option>
+        </select>
+    </label>
+    @if (!fromColors)
+    {
+        <span class="value-unit">
+            <label>
+                Resistance R
+                <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+@* The digits and the other bands get a row each, so the colour names with their values fit into the selects. *@
+@if (fromColors)
+{
+    <div class="input-row">
+        <label>
+            1st digit
+            <select @bind="firstDigit" @bind:after="Calculate">
+                @foreach (BandColor color in DigitColors)
+                {
+                    <option value="@color">@color @ResistorColorCode.Digit(color)</option>
+                }
+            </select>
+        </label>
+        <label>
+            2nd digit
+            <select @bind="secondDigit" @bind:after="Calculate">
+                @foreach (BandColor color in DigitColors)
+                {
+                    <option value="@color">@color @ResistorColorCode.Digit(color)</option>
+                }
+            </select>
+        </label>
+        <label>
+            3rd digit (optional)
+            <select @bind="ThirdDigitChoice" @bind:after="Calculate">
+                <option value="@NoBand">None</option>
+                @foreach (BandColor color in DigitColors)
+                {
+                    <option value="@color">@color @ResistorColorCode.Digit(color)</option>
+                }
+            </select>
+        </label>
+    </div>
+}
+
+<div class="input-row">
+    @if (fromColors)
+    {
+        <label>
+            Multiplier
+            <select @bind="multiplier" @bind:after="Calculate">
+                @foreach (BandColor color in MultiplierColors)
+                {
+                    <option value="@color">@color ×@MultiplierText(color)</option>
+                }
+            </select>
+        </label>
+    }
+    <label>
+        Tolerance
+        <select @bind="ToleranceChoice" @bind:after="Calculate">
+            <option value="@NoBand">None ±@PercentText(ResistorColorCode.NoBandTolerancePercent)</option>
+            @foreach (BandColor color in ToleranceColors)
+            {
+                <option value="@color">@color ±@PercentText(ResistorColorCode.TolerancePercent(color)!.Value)</option>
+            }
+        </select>
+    </label>
+    <label>
+        TCR (ppm/K, optional)
+        <select @bind="TemperatureChoice" @bind:after="Calculate">
+            <option value="@NoBand">None</option>
+            @foreach (BandColor color in TemperatureColors)
+            {
+                <option value="@color">@color @ResistorColorCode.TemperatureCoefficientPpm(color)</option>
+            }
+        </select>
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <svg class="color-code" viewBox="0 0 260 64" role="img" aria-label="@($"Bands: {string.Join(", ", shownBands)}")">
+            <line x1="0" y1="32" x2="260" y2="32" class="lead" />
+            <rect x="40" y="12" width="180" height="40" rx="10" class="body" />
+            @for (int index = 0; index < shownBands.Count; index++)
+            {
+                <rect x="@BandX(index)" y="12" width="10" height="40" fill="@Hex(shownBands[index])" class="band" />
+            }
+        </svg>
+
+        <div class="result-groups">
+            <ResultGroup Title="Resistor" Rows="rows" />
+        </div>
+        <p class="formula">R = digits · 10^multiplier, R min/max = R · (1 ∓ tolerance), gold = ×0.1, silver = ×0.01</p>
+    </div>
+}
+
+@code {
+    private static readonly BandColor[] DigitColors = Enum.GetValues<BandColor>().Where(color => ResistorColorCode.Digit(color) is not null).ToArray();
+
+    private static readonly BandColor[] MultiplierColors = Enum.GetValues<BandColor>();
+
+    private static readonly BandColor[] ToleranceColors = Enum.GetValues<BandColor>().Where(color => ResistorColorCode.TolerancePercent(color) is not null).ToArray();
+
+    private static readonly BandColor[] TemperatureColors = Enum.GetValues<BandColor>().Where(color => ResistorColorCode.TemperatureCoefficientPpm(color) is not null).ToArray();
+
+    private static readonly ESeries[] SeriesInOrder = [ESeries.E6, ESeries.E12, ESeries.E24, ESeries.E96];
+
+    /// <summary>
+    /// The choice for a band that the resistor does not have. It is no colour name, so it cannot be mistaken for one in a link.
+    /// </summary>
+    private const string NoBand = "None";
+
+    private bool fromColors = true;
+    private string FromColorsChoice { get => ToChoice(fromColors); set => fromColors = value == "true"; }
+    private BandColor firstDigit = BandColor.Brown;
+    private BandColor secondDigit = BandColor.Black;
+    private BandColor? thirdDigit;
+    private BandColor multiplier = BandColor.Red;
+    private BandColor? tolerance = BandColor.Gold;
+    private BandColor? temperatureCoefficient;
+    private string resistanceText = "4.7";
+    private string resistanceUnit = "kΩ";
+
+    private string ThirdDigitChoice { get => ToBandChoice(thirdDigit); set => thirdDigit = FromBandChoice(value, DigitColors); }
+    private string ToleranceChoice { get => ToBandChoice(tolerance); set => tolerance = FromBandChoice(value, ToleranceColors); }
+    private string TemperatureChoice { get => ToBandChoice(temperatureCoefficient); set => temperatureCoefficient = FromBandChoice(value, TemperatureColors); }
+
+    private List<ResultRow> rows = [];
+    private List<BandColor> shownBands = [];
+
+    /// <summary>
+    /// The digit bands of the drawn resistor. It sets where the gap before the tolerance band lies.
+    /// </summary>
+    private int shownDigitCount;
+
+    protected override void ClearResults()
+    {
+        rows = [];
+        shownBands = [];
+    }
+
+    protected override void Compute()
+    {
+        // IEC 60062 knows 3 bands (no tolerance band), 4 bands, 5 bands and 6 bands. The TCR is always the 6th band,
+        // so it needs three digits and a tolerance band in front of it.
+        if (temperatureCoefficient is not null && tolerance is null)
+        {
+            errorMessage = "A TCR band needs a tolerance band in front of it. Choose a tolerance or set the TCR to none.";
+            return;
+        }
+
+        double ohm;
+        BandColor[] digits;
+        BandColor shownMultiplier;
+
+        if (fromColors)
+        {
+            digits = thirdDigit is BandColor third ? [firstDigit, secondDigit, third] : [firstDigit, secondDigit];
+            shownMultiplier = multiplier;
+            ohm = ResistorColorCode.Ohm(digits, multiplier);
+
+            if (ohm == 0)
+            {
+                errorMessage = "All digit bands are black, so the value is 0 Ω. A zero-ohm link has a single black band instead.";
+                return;
+            }
+
+            if (thirdDigit is null && temperatureCoefficient is not null)
+            {
+                AddWarning("A TCR band only exists on resistors with three digit bands. So the 3rd band is probably a digit and not the multiplier.");
+            }
+            else if (thirdDigit is not null && tolerance is null)
+            {
+                AddWarning("Resistors with three digit bands always have a tolerance band. So the last band is probably the tolerance.");
+            }
+        }
+        else
+        {
+            if (!InputReader.TryReadPositive(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double givenOhm, out errorMessage))
+            {
+                return;
+            }
+
+            int significantDigits = DigitsFor(givenOhm);
+
+            try
+            {
+                (digits, shownMultiplier, ohm) = ResistorColorCode.Encode(givenOhm, significantDigits);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                errorMessage = significantDigits == 3
+                    ? "R is outside the range of three digit bands. They show values from 1.00 Ω to 999 GΩ."
+                    : "R is outside the range of two digit bands. They show values from 0.10 Ω to 99 GΩ.";
+                return;
+            }
+
+            if (Math.Abs(ohm / givenOhm - 1) > 1e-9)
+            {
+                (string value, string unit) = NumberFormatting.FormatWithPrefix(ohm, "Ω");
+                AddWarning($"The bands show {value} {unit}, the nearest value with {significantDigits} digits.");
+            }
+        }
+
+        shownBands = [.. digits, shownMultiplier];
+        shownDigitCount = digits.Length;
+
+        if (tolerance is BandColor toleranceBand)
+        {
+            shownBands.Add(toleranceBand);
+        }
+
+        if (temperatureCoefficient is BandColor temperatureBand)
+        {
+            shownBands.Add(temperatureBand);
+        }
+
+        double tolerancePercent = tolerance is BandColor color
+            ? ResistorColorCode.TolerancePercent(color)!.Value
+            : ResistorColorCode.NoBandTolerancePercent;
+
+        rows = [];
+
+        if (!fromColors)
+        {
+            rows.Add(ResultRow.Text(string.Join(", ", shownBands), "Bands", mark: RowMark.Result));
+        }
+
+        // From a value, R is the entered value in the digits of the bands. The selects already show the tolerance
+        // and the TCR, so these rows repeat an input.
+        rows.Add(ResultRow.WithPrefix(ohm, "Ω", "R", mark: fromColors ? RowMark.Result : RowMark.Input));
+        rows.Add(ResultRow.Text($"±{PercentText(tolerancePercent)}", "Tolerance", mark: RowMark.Input));
+        rows.Add(ResultRow.WithPrefix(ohm * (1 - tolerancePercent / 100), "Ω", "R min"));
+        rows.Add(ResultRow.WithPrefix(ohm * (1 + tolerancePercent / 100), "Ω", "R max"));
+
+        if (temperatureCoefficient is BandColor coefficient)
+        {
+            rows.Add(ResultRow.Linear(ResistorColorCode.TemperatureCoefficientPpm(coefficient)!.Value, "ppm/K", "TCR", mark: RowMark.Input));
+        }
+
+        rows.Add(ResultRow.Text(SmallestSeries(ohm), "E series"));
+    }
+
+    /// <summary>
+    /// The digit bands for a value. A TCR band needs three digits and no tolerance band allows only two, because
+    /// IEC 60062 knows no other combinations. Otherwise two digits are used if they show the value exactly, as on
+    /// most resistors up to E24, and three if not.
+    /// </summary>
+    private int DigitsFor(double ohm)
+    {
+        if (temperatureCoefficient is not null)
+        {
+            return 3;
+        }
+
+        if (tolerance is null)
+        {
+            return 2;
+        }
+
+        try
+        {
+            double twoDigitOhm = ResistorColorCode.Encode(ohm, 2).ShownOhm;
+            return Math.Abs(twoDigitOhm / ohm - 1) <= 1e-9 ? 2 : 3;
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            return 3;
+        }
+    }
+
+    /// <summary>
+    /// The coarsest E series that contains the value. A value in E6 is also in E12 and E24, so the first match counts.
+    /// E96 does not contain the E24 values, for example 4.7 is in E24 and not in E96. The card knows no E48 and E192,
+    /// so the text says only that the value is not in the four series it checks.
+    /// </summary>
+    private static string SmallestSeries(double ohm)
+    {
+        foreach (ESeries series in SeriesInOrder)
+        {
+            if (Math.Abs(StandardValue.Nearest(ohm, series) / ohm - 1) < 1e-9)
+            {
+                return series.ToString();
+            }
+        }
+
+        return "not in E6–E96";
+    }
+
+    private static string ToBandChoice(BandColor? color) => color?.ToString() ?? NoBand;
+
+    /// <summary>
+    /// Reads the choice of an optional band. Anything that is not one of the offered colours means no band.
+    /// Only the exact name counts, because Enum.TryParse would also take a number like "2".
+    /// </summary>
+    private static BandColor? FromBandChoice(string choice, BandColor[] offered) =>
+        offered.Cast<BandColor?>().FirstOrDefault(color => color.ToString() == choice);
+
+    /// <summary>
+    /// The factor as resistor tables write it, for example 10k for orange. Index 0 is silver (10⁻²).
+    /// </summary>
+    private static readonly string[] Factors = ["0.01", "0.1", "1", "10", "100", "1k", "10k", "100k", "1M", "10M", "100M", "1G"];
+
+    private static string MultiplierText(BandColor color) => Factors[ResistorColorCode.MultiplierExponent(color)!.Value + 2];
+
+    private static string PercentText(double percent) => $"{NumberFormatting.FormatInput(percent, 3)} %";
+
+    /// <summary>
+    /// The digit and multiplier bands sit together near one end. The tolerance band and the temperature band
+    /// stand apart near the other end, which tells the reading direction.
+    /// </summary>
+    private int BandX(int index)
+    {
+        int mainBands = shownDigitCount + 1;
+        return index < mainBands ? 62 + 18 * index : 168 + 24 * (index - mainBands);
+    }
+
+    /// <summary>
+    /// The band colours are fixed and do not follow the light or dark theme, because they stand for real paint.
+    /// </summary>
+    private static string Hex(BandColor color) => color switch
+    {
+        BandColor.Black => "#1a1a1a",
+        BandColor.Brown => "#8b4513",
+        BandColor.Red => "#d32f2f",
+        BandColor.Orange => "#f57c00",
+        BandColor.Yellow => "#fbc02d",
+        BandColor.Green => "#388e3c",
+        BandColor.Blue => "#1976d2",
+        BandColor.Violet => "#7b1fa2",
+        BandColor.Grey => "#9e9e9e",
+        BandColor.White => "#ffffff",
+        BandColor.Gold => "#c9a227",
+        _ => "#c0c0c0",
+    };
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["fromColors"] = ShareValues.FromBool(fromColors),
+        ["firstDigit"] = firstDigit.ToString(),
+        ["secondDigit"] = secondDigit.ToString(),
+        ["thirdDigit"] = ThirdDigitChoice,
+        ["multiplier"] = multiplier.ToString(),
+        ["tolerance"] = ToleranceChoice,
+        ["temperatureCoefficient"] = TemperatureChoice,
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        fromColors = values.GetBool("fromColors", fromColors);
+        firstDigit = values.GetEnum("firstDigit", firstDigit, DigitColors);
+        secondDigit = values.GetEnum("secondDigit", secondDigit, DigitColors);
+        multiplier = values.GetEnum("multiplier", multiplier, MultiplierColors);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+
+        // An optional band keeps its choice if the link has none, and "None" or an unknown colour removes it.
+        if (values.Has("thirdDigit"))
+        {
+            ThirdDigitChoice = values.Get("thirdDigit", NoBand);
+        }
+
+        if (values.Has("tolerance"))
+        {
+            ToleranceChoice = values.Get("tolerance", NoBand);
+        }
+
+        if (values.Has("temperatureCoefficient"))
+        {
+            TemperatureChoice = values.Get("temperatureCoefficient", NoBand);
+        }
+    }
+}

@@ -1,0 +1,259 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the runtime of a battery of equal cells, s in series and p in parallel: t = C·DoD / I with the usable
+    depth of discharge DoD. The capacity is taken as constant, so the real runtime is shorter at high currents, in the cold
+    and with ageing, for lead-acid (rated at C/20) already from about 0.2 C. The charge time covers the constant-current
+    phase only. Lead-acid and NiMH also need about 10–40 % more charge than they deliver, and Li-ion needs almost none.
+</p>
+
+<div class="input-row">
+    <label>
+        Chemistry
+        <select @bind="chemistry" @bind:after="Calculate">
+            <option value="@nameof(CellChemistry.LithiumIon)">Li-ion 3.6 V</option>
+            <option value="@nameof(CellChemistry.LithiumIronPhosphate)">LiFePO₄ 3.2 V</option>
+            <option value="@nameof(CellChemistry.LeadAcid)">Lead-acid 2 V</option>
+            <option value="@nameof(CellChemistry.NickelMetalHydride)">NiMH 1.2 V</option>
+            <option value="@CustomChemistry">Custom</option>
+        </select>
+    </label>
+    <label>
+        <SubscriptText Text="Cell voltage U_cell (V)" />
+        <input inputmode="decimal" disabled="@(chemistry != CustomChemistry)" @bind="CellVoltField" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Cell capacity C_cell (Ah)" />
+        <input inputmode="decimal" @bind="cellCapacityText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Cells in series s
+        <input inputmode="numeric" @bind="seriesText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Cells in parallel p
+        <input inputmode="numeric" @bind="parallelText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Load in
+        <select @bind="LoadByPowerChoice" @bind:after="Calculate">
+            <option value="true">Power P</option>
+            <option value="false">Current I</option>
+        </select>
+    </label>
+    @if (loadByPower)
+    {
+        <label>
+            Load power P (W)
+            <input inputmode="decimal" @bind="loadPowerText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <label>
+            Efficiency η (%)
+            <input inputmode="decimal" @bind="efficiencyText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            Load current I (A)
+            <input inputmode="decimal" @bind="loadCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<div class="input-row">
+    <label>
+        Usable depth of discharge DoD (%)
+        <input inputmode="decimal" @bind="depthText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Charge current (A, optional)
+        <input inputmode="decimal" @bind="chargeText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Pack" Rows="packRows" />
+            <ResultGroup Title="Use" Rows="useRows" />
+        </div>
+        <p class="formula">U = s·U<sub>cell</sub>, C = p·C<sub>cell</sub>, W = U·C, t = W·DoD·η / P = C·DoD / I, C-rate = I / C</p>
+    </div>
+}
+
+@code {
+    private const string CustomChemistry = "Custom";
+
+    private static readonly string[] ChemistryNames = [.. Enum.GetNames<CellChemistry>(), CustomChemistry];
+
+    /// <summary>
+    /// A chemistry sets the nominal cell voltage. Custom takes the voltage from the field.
+    /// </summary>
+    private string chemistry = nameof(CellChemistry.LithiumIon);
+
+    // The custom voltage keeps its own text, so choosing a chemistry and back does not lose it.
+    private string cellVoltText = "3.6";
+
+    private CellChemistry? Chemistry => Enum.TryParse(chemistry, out CellChemistry value) ? value : null;
+
+    /// <summary>
+    /// The field shows the voltage of the chosen chemistry and is only editable for a custom cell.
+    /// </summary>
+    private string CellVoltField
+    {
+        get => Chemistry is CellChemistry known ? NumberFormatting.FormatInput(BatteryPack.NominalCellVolt(known)) : cellVoltText;
+        set
+        {
+            if (Chemistry is null)
+            {
+                cellVoltText = value;
+            }
+        }
+    }
+
+    private string cellCapacityText = "3";
+    private string seriesText = "4";
+    private string parallelText = "2";
+    private bool loadByPower = true;
+    private string LoadByPowerChoice { get => ToChoice(loadByPower); set => loadByPower = value == "true"; }
+    // The power and the current keep their own fields, so switching the load never reads 20 W as 20 A.
+    private string loadPowerText = "20";
+    private string loadCurrentText = "1.5";
+    private string efficiencyText = "90";
+    private string depthText = "80";
+    private string chargeText = "1.5";
+
+    private List<ResultRow> packRows = [];
+    private List<ResultRow> useRows = [];
+
+    protected override void ClearResults()
+    {
+        packRows = [];
+        useRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(CellVoltField, "cell voltage", out double cellVolt, out errorMessage)
+            || !InputReader.TryReadPositive(cellCapacityText, "cell capacity", out double cellCapacity, out errorMessage)
+            || !InputReader.TryReadCount(seriesText, "number of cells in series", 1, 1000, out int seriesCount, out errorMessage)
+            || !InputReader.TryReadCount(parallelText, "number of cells in parallel", 1, 1000, out int parallelCount, out errorMessage)
+            || !InputReader.TryReadPositive(loadByPower ? loadPowerText : loadCurrentText, loadByPower ? "load power" : "load current", out double load, out errorMessage)
+            || !InputReader.TryReadFraction(depthText, "usable depth of discharge", out double depth, out errorMessage))
+        {
+            return;
+        }
+
+        double efficiency = 1;
+
+        if (loadByPower && !InputReader.TryReadFraction(efficiencyText, "efficiency η", out efficiency, out errorMessage))
+        {
+            return;
+        }
+
+        var pack = new BatteryPack(cellVolt, cellCapacity, seriesCount, parallelCount);
+        double runtimeHour = loadByPower ? pack.RuntimeHourAtPower(load, depth, efficiency) : pack.RuntimeHourAtCurrent(load, depth);
+
+        // The current the pack delivers: behind a converter at the nominal voltage, P / (η·U).
+        double packAmpere = loadByPower ? load / (efficiency * pack.Volt) : load;
+
+        if (!CheckFinite(pack.WattHour, runtimeHour, packAmpere))
+        {
+            return;
+        }
+
+        packRows =
+        [
+            ResultRow.WithPrefix(pack.Volt, "V", "U"),
+            ResultRow.Linear(pack.AmpereHour, "Ah", "C"),
+            ResultRow.WithPrefix(pack.WattHour, "Wh", "Energy W"),
+            ResultRow.WithPrefix(pack.WattHour * depth, "Wh", "Usable energy"),
+            ResultRow.Linear(pack.CellCount, "", "Cells"),
+        ];
+
+        useRows =
+        [
+            ResultRow.Text(FormatHours(runtimeHour), "Runtime", mark: RowMark.Result),
+            // With a current load the pack current is the entered current.
+            ResultRow.WithPrefix(packAmpere, "A", "I from the pack", mark: loadByPower ? RowMark.None : RowMark.Input),
+            ResultRow.Linear(pack.CRate(packAmpere), "C", "C-rate"),
+        ];
+
+        if (!string.IsNullOrWhiteSpace(chargeText))
+        {
+            if (InputReader.TryReadPositive(chargeText, "charge current", out double chargeAmpere, out string? message))
+            {
+                double chargeHour = pack.ChargeHour(chargeAmpere, depth);
+
+                // A text row has no check of its own, so an overflow to ∞ is caught here.
+                if (!CheckFinite(chargeHour))
+                {
+                    return;
+                }
+
+                useRows.Add(ResultRow.Text(FormatHours(chargeHour), "Charge time (CC)"));
+                useRows.Add(ResultRow.Linear(pack.CRate(chargeAmpere), "C", "Charge C-rate"));
+            }
+            else
+            {
+                AddWarning(OptionalInputWarning.For(message!, "the charge time and the charge C-rate"));
+            }
+        }
+
+        if (pack.CRate(packAmpere) > 1)
+        {
+            AddWarning("The load takes more than 1 C. So the usable capacity is lower than the rated one, and the runtime is shorter.");
+        }
+    }
+
+    /// <summary>
+    /// Hours and minutes, for example "3 h 27 min", or days for a long time.
+    /// </summary>
+    private static string FormatHours(double hours)
+    {
+        if (hours >= 48)
+        {
+            return $"{NumberFormatting.FormatInput(hours / 24, 3)} d";
+        }
+
+        int minutes = (int)Math.Round(hours * 60);
+        return minutes >= 60 ? $"{minutes / 60} h {minutes % 60} min" : $"{NumberFormatting.FormatInput(hours * 60, 3)} min";
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["chemistry"] = chemistry,
+        ["cellVoltage"] = cellVoltText,
+        ["cellCapacity"] = cellCapacityText,
+        ["cellsInSeries"] = seriesText,
+        ["cellsInParallel"] = parallelText,
+        ["byPower"] = ShareValues.FromBool(loadByPower),
+        ["loadPower"] = loadPowerText,
+        ["loadCurrent"] = loadCurrentText,
+        ["efficiency"] = efficiencyText,
+        ["depthOfDischarge"] = depthText,
+        ["chargeCurrent"] = chargeText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        chemistry = values.GetOneOf("chemistry", chemistry, ChemistryNames);
+        cellVoltText = values.Get("cellVoltage", cellVoltText);
+        cellCapacityText = values.Get("cellCapacity", cellCapacityText);
+        seriesText = values.Get("cellsInSeries", seriesText);
+        parallelText = values.Get("cellsInParallel", parallelText);
+        loadByPower = values.GetBool("byPower", loadByPower);
+        loadPowerText = values.Get("loadPower", loadPowerText);
+        loadCurrentText = values.Get("loadCurrent", loadCurrentText);
+        efficiencyText = values.Get("efficiency", efficiencyText);
+        depthText = values.Get("depthOfDischarge", depthText);
+        chargeText = values.Get("chargeCurrent", chargeText);
+    }
+}

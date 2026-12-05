@@ -1,0 +1,390 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes induced voltages and the force on a conductor. The angle α lies between the motion and the flux density,
+    or between the conductor and the flux density for the force. An empty α means 90°.
+    The transformer equation (4.44) gives the induced RMS voltage for a sinusoidal flux with the peak B̂ and neglects winding resistance and leakage.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Case
+        <select @bind="inductionCase" @bind:after="Calculate">
+            <option value="@InductionCase.Transformer">Winding in AC flux (4.44)</option>
+            <option value="@InductionCase.TransformerTurns">Turns for a voltage (4.44)</option>
+            <option value="@InductionCase.MovingConductor">Moving conductor</option>
+            <option value="@InductionCase.RotatingCoil">Rotating coil</option>
+            <option value="@InductionCase.FluxChange">Linear flux change</option>
+            <option value="@InductionCase.Force">Force on a conductor</option>
+        </select>
+    </label>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            @FluxDensityLabel
+            <input inputmode="decimal" @bind="fluxDensityText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.FluxDensity" @bind-Value="fluxDensityUnit" @bind-Value:after="Calculate" />
+    </span>
+
+    @switch (inductionCase)
+    {
+        case InductionCase.Transformer:
+        case InductionCase.TransformerTurns:
+        case InductionCase.RotatingCoil:
+        case InductionCase.FluxChange:
+            <span class="value-unit">
+                <label>
+                    Area A
+                    <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Area" @bind-Value="areaUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        default:
+            <span class="value-unit">
+                <label>
+                    Length l
+                    <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+    }
+</div>
+
+@* The speed v of a conductor and the speed n of a coil have their own fields, so switching the case never turns 10 m/s into 10 1/min. *@
+<div class="input-row">
+    @switch (inductionCase)
+    {
+        case InductionCase.Transformer:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <label>
+                Frequency f (Hz)
+                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case InductionCase.TransformerTurns:
+            <span class="value-unit">
+                <label>
+                    Voltage U (RMS)
+                    <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+            </span>
+            <label>
+                Frequency f (Hz)
+                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case InductionCase.MovingConductor:
+            <label>
+                Speed v (m/s)
+                <input inputmode="decimal" @bind="speedText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <label>
+                Angle α (°, optional)
+                <input inputmode="decimal" @bind="angleText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case InductionCase.RotatingCoil:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <label>
+                Speed n (1/min)
+                <input inputmode="decimal" @bind="rotationText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case InductionCase.FluxChange:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <span class="value-unit">
+                <label>
+                    Duration Δt
+                    <input inputmode="decimal" @bind="durationText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Time" @bind-Value="durationUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        default:
+            <span class="value-unit">
+                <label>
+                    Current I
+                    <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+            </span>
+            <label>
+                Angle α (°, optional)
+                <input inputmode="decimal" @bind="angleText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+    }
+</div>
+
+<CardMessage Error="@errorMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Result" Rows="rows" />
+        </div>
+        <p class="formula">@Formula</p>
+    </div>
+}
+
+@code {
+    private enum InductionCase
+    {
+        Transformer,
+        TransformerTurns,
+        MovingConductor,
+        RotatingCoil,
+        FluxChange,
+        Force,
+    }
+
+    private InductionCase inductionCase = InductionCase.Transformer;
+    private string fluxDensityText = "1.2";
+    private string fluxDensityUnit = "T";
+    private string areaText = "10";
+    private string areaUnit = "cm²";
+    private string lengthText = "0.5";
+    private string lengthUnit = "m";
+    private string turnsText = "500";
+    private string frequencyText = "50";
+    private string voltText = "230";
+    private string voltUnit = "V";
+    private string speedText = "10";
+    private string rotationText = "3000";
+    private string durationText = "10";
+    private string durationUnit = "ms";
+    private string currentText = "100";
+    private string currentUnit = "A";
+    private string angleText = "";
+
+    private List<ResultRow> rows = [];
+
+    private string FluxDensityLabel => inductionCase switch
+    {
+        InductionCase.Transformer or InductionCase.TransformerTurns => "Peak flux density B̂",
+        InductionCase.FluxChange => "Flux density change ΔB",
+        _ => "Flux density B",
+    };
+
+    private string Formula => inductionCase switch
+    {
+        InductionCase.Transformer => "U = 2π/√2 · f·N·B̂·A ≈ 4.44·f·N·B̂·A",
+        InductionCase.TransformerTurns => "N = U / (4.44·f·B̂·A)",
+        InductionCase.MovingConductor => "u = B·l·v·sin α",
+        InductionCase.RotatingCoil => "û = N·B·A·ω, ω = 2π·n/60, U = û/√2",
+        InductionCase.FluxChange => "u = N·A·ΔB / Δt (mean value)",
+        _ => "F = B·I·l·sin α",
+    };
+
+    protected override void ClearResults()
+    {
+        rows = [];
+    }
+
+    protected override void Compute()
+    {
+        bool needsPositiveB = inductionCase is InductionCase.Transformer or InductionCase.TransformerTurns or InductionCase.RotatingCoil;
+        double fluxDensity;
+
+        bool fluxDensityIsValid = needsPositiveB
+            ? InputReader.TryReadPositive(fluxDensityText, fluxDensityUnit, UnitOption.FluxDensity, "flux density", out fluxDensity, out errorMessage)
+            : InputReader.TryReadNumber(fluxDensityText, fluxDensityUnit, UnitOption.FluxDensity, "flux density", out fluxDensity, out errorMessage);
+
+        if (!fluxDensityIsValid)
+        {
+            return;
+        }
+
+        switch (inductionCase)
+        {
+            case InductionCase.Transformer:
+            {
+                if (!TryReadArea(out double area)
+                    || !InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+                    || !InputReader.TryReadPositive(frequencyText, "frequency", out double frequency, out errorMessage))
+                {
+                    return;
+                }
+
+                double volt = Induction.SinusoidalFluxRmsVolt(frequency, turns, fluxDensity, area);
+                rows.Add(ResultRow.WithPrefix(volt, "V", "U (RMS)", mark: RowMark.Result));
+                rows.Add(ResultRow.WithPrefix(volt * Math.Sqrt(2), "V", "û"));
+                rows.Add(ResultRow.WithPrefix(volt / turns, "V", "U per turn"));
+                rows.Add(ResultRow.WithPrefix(fluxDensity * area, "Wb", "Φ̂"));
+                break;
+            }
+
+            case InductionCase.TransformerTurns:
+            {
+                if (!TryReadArea(out double area)
+                    || !InputReader.TryReadPositive(voltText, voltUnit, UnitOption.MainsVoltage, "voltage", out double volt, out errorMessage)
+                    || !InputReader.TryReadPositive(frequencyText, "frequency", out double frequency, out errorMessage))
+                {
+                    return;
+                }
+
+                double exactTurns = Induction.TurnsForRmsVolt(volt, frequency, fluxDensity, area);
+                double wholeTurns = Math.Max(Math.Ceiling(exactTurns), 1);
+
+                // Rounding up keeps B̂ at or below the chosen value, so the core does not saturate.
+                rows.Add(ResultRow.Linear(exactTurns, "", "N exact"));
+                rows.Add(ResultRow.Linear(wholeTurns, "", "N rounded up", mark: RowMark.Result));
+                rows.Add(ResultRow.WithPrefix(fluxDensity * exactTurns / wholeTurns, "T", "B̂ with N"));
+                rows.Add(ResultRow.Linear(wholeTurns / volt, "1/V", "Turns per volt"));
+                break;
+            }
+
+            case InductionCase.MovingConductor:
+            {
+                if (!TryReadLength(out double length)
+                    || !InputReader.TryReadNumber(speedText, "speed v", out double speed, out errorMessage)
+                    || !TryReadAngle(out double angle))
+                {
+                    return;
+                }
+
+                rows.Add(ResultRow.WithPrefix(Induction.MovingConductorVolt(fluxDensity, length, speed, angle), "V", "u", mark: RowMark.Result));
+                break;
+            }
+
+            case InductionCase.RotatingCoil:
+            {
+                if (!TryReadArea(out double area)
+                    || !InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+                    || !InputReader.TryReadPositive(rotationText, "speed n", out double revolutionsPerMinute, out errorMessage))
+                {
+                    return;
+                }
+
+                double peak = Induction.RotatingCoilPeakVolt(turns, fluxDensity, area, revolutionsPerMinute);
+                rows.Add(ResultRow.WithPrefix(peak, "V", "û", mark: RowMark.Result));
+                rows.Add(ResultRow.WithPrefix(peak / Math.Sqrt(2), "V", "U (RMS)"));
+                rows.Add(ResultRow.WithPrefix(revolutionsPerMinute / 60, "Hz", "f"));
+                break;
+            }
+
+            case InductionCase.FluxChange:
+            {
+                if (!TryReadArea(out double area)
+                    || !InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+                    || !InputReader.TryReadPositive(durationText, durationUnit, UnitOption.Time, "duration", out double duration, out errorMessage))
+                {
+                    return;
+                }
+
+                rows.Add(ResultRow.WithPrefix(Induction.FluxChangeVolt(turns, area, fluxDensity, duration), "V", "u (mean)", mark: RowMark.Result));
+                rows.Add(ResultRow.WithPrefix(fluxDensity * area, "Wb", "ΔΦ"));
+                break;
+            }
+
+            default:
+            {
+                if (!TryReadLength(out double length)
+                    || !InputReader.TryReadNumber(currentText, currentUnit, UnitOption.Current, "current", out double current, out errorMessage)
+                    || !TryReadAngle(out double angle))
+                {
+                    return;
+                }
+
+                rows.Add(ResultRow.WithPrefix(Induction.ConductorForceNewton(fluxDensity, current, length, angle), "N", "F", mark: RowMark.Result));
+                break;
+            }
+        }
+    }
+
+    private bool TryReadArea(out double area)
+    {
+        return InputReader.TryReadPositive(areaText, areaUnit, UnitOption.Area, "area", out area, out errorMessage);
+    }
+
+    private bool TryReadLength(out double length)
+    {
+        return InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.Length, "length", out length, out errorMessage);
+    }
+
+    /// <summary>
+    /// Reads the optional angle α. Empty means 90°. The angle changes the main result, so a wrong value is an error.
+    /// </summary>
+    private bool TryReadAngle(out double angle)
+    {
+        angle = 90;
+
+        if (string.IsNullOrWhiteSpace(angleText))
+        {
+            return true;
+        }
+
+        if (!InputReader.TryReadNotNegative(angleText, "angle α", out angle, out errorMessage))
+        {
+            return false;
+        }
+
+        if (angle > 180)
+        {
+            errorMessage = "The angle α must be from 0° to 180°.";
+            return false;
+        }
+
+        return true;
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["case"] = inductionCase.ToString(),
+        ["fluxDensity"] = fluxDensityText,
+        ["fluxDensityUnit"] = fluxDensityUnit,
+        ["area"] = areaText,
+        ["areaUnit"] = areaUnit,
+        ["length"] = lengthText,
+        ["lengthUnit"] = lengthUnit,
+        ["turns"] = turnsText,
+        ["frequency"] = frequencyText,
+        ["voltage"] = voltText,
+        ["voltageUnit"] = voltUnit,
+        ["conductorSpeed"] = speedText,
+        ["rotationalSpeed"] = rotationText,
+        ["duration"] = durationText,
+        ["durationUnit"] = durationUnit,
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+        ["angle"] = angleText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        inductionCase = values.GetEnum("case", inductionCase);
+        fluxDensityText = values.Get("fluxDensity", fluxDensityText);
+        fluxDensityUnit = values.GetUnit("fluxDensityUnit", fluxDensityUnit, UnitOption.FluxDensity);
+        areaText = values.Get("area", areaText);
+        areaUnit = values.GetUnit("areaUnit", areaUnit, UnitOption.Area);
+        lengthText = values.Get("length", lengthText);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.Length);
+        turnsText = values.Get("turns", turnsText);
+        frequencyText = values.Get("frequency", frequencyText);
+        voltText = values.Get("voltage", voltText);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.MainsVoltage);
+        speedText = values.Get("conductorSpeed", speedText);
+        rotationText = values.Get("rotationalSpeed", rotationText);
+        durationText = values.Get("duration", durationText);
+        durationUnit = values.GetUnit("durationUnit", durationUnit, UnitOption.Time);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        angleText = values.Get("angle", angleText);
+    }
+}

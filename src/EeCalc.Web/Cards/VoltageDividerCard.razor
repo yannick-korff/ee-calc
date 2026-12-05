@@ -1,0 +1,236 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    R1 lies between U<sub>in</sub> and U<sub>out</sub>. R2 and the optional load R<sub>L</sub> lie between U<sub>out</sub> and ground.
+    The design picks the pair of standard values whose ratio comes closest to the wanted output, without load.
+    The total R1 + R2 only sets the cross current, so the pair may differ from it by up to a factor of √10.
+</p>
+
+<pre class="schematic">@Schematic</pre>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Input voltage U_in" />
+            <input inputmode="decimal" @bind="inputText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Voltage" @bind-Value="inputUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <label>
+        R1
+        <input inputmode="decimal" @bind="upperText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        R2
+        <input inputmode="decimal" @bind="lowerText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Load R_L (optional)" />
+        <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Divider" Rows="analysisRows" />
+        </div>
+        <p class="formula">U<sub>out</sub> = U<sub>in</sub> · (R2 ∥ R<sub>L</sub>) / (R1 + R2 ∥ R<sub>L</sub>), R<sub>i</sub> = R1 ∥ R2</p>
+    </div>
+}
+
+<h3 class="subheading">Design with standard values</h3>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Wanted output U_out" />
+            <input inputmode="decimal" @bind="wantedText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Voltage" @bind-Value="wantedUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Total R1 + R2
+            <input inputmode="decimal" @bind="totalText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="totalUnit" @bind-Value:after="Calculate" />
+    </span>
+    <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
+</div>
+
+<p class="message" role="status">@designMessage</p>
+
+@if (designMessage is null && designRows.Count > 0)
+{
+    <div class="result-groups">
+        <ResultGroup Title="@($"Best {series} pair")" Rows="designRows" />
+    </div>
+}
+
+@code {
+    private const string Schematic =
+        """
+        U_in ──[R1]──┬──────┬── U_out
+                    [R2]  [R_L]
+                     ┴      ┴
+        """;
+
+    private string inputText = "12";
+    private string inputUnit = "V";
+    private string upperText = "10";
+    private string lowerText = "4.7";
+    private string loadText = "";
+    private string resistanceUnit = "kΩ";
+    private string wantedText = "3.3";
+    private string wantedUnit = "V";
+    private string totalText = "10";
+    private string totalUnit = "kΩ";
+    private ESeries series = ESeries.E24;
+
+    private List<ResultRow> analysisRows = [];
+    private List<ResultRow> designRows = [];
+
+    /// <summary>
+    /// The design has its own message, so an invalid design input does not hide the analysis above it.
+    /// </summary>
+    private string? designMessage;
+
+    protected override void ClearResults()
+    {
+        analysisRows = [];
+    }
+
+    protected override void Compute()
+    {
+        // U_in may be zero or negative, for example a −12 V rail. The divider is linear, so U_out takes the same sign.
+        if (!InputReader.TryReadNumber(inputText, inputUnit, UnitOption.Voltage, "input voltage", out double inputVolt, out errorMessage)
+            || !InputReader.TryReadPositive(upperText, resistanceUnit, UnitOption.Resistance, "R1", out double upperOhm, out errorMessage)
+            || !InputReader.TryReadPositive(lowerText, resistanceUnit, UnitOption.Resistance, "R2", out double lowerOhm, out errorMessage))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadOptionalPositive(loadText, resistanceUnit, UnitOption.Resistance, "load resistance", out double? loadOhm, out string? loadMessage))
+        {
+            AddWarning(OptionalInputWarning.For(loadMessage!, "the load and computes the divider unloaded"));
+            loadOhm = null;
+        }
+
+        var divider = new VoltageDivider(inputVolt, upperOhm, lowerOhm, loadOhm);
+
+        if (!CheckFinite(divider.OutputVolt, divider.UpperPowerWatt, divider.LowerPowerWatt))
+        {
+            return;
+        }
+
+        analysisRows =
+        [
+            ResultRow.WithPrefix(divider.OutputVolt, "V", "U_out", mark: RowMark.Result),
+            ResultRow.Linear(divider.Ratio, "", "U_out / U_in"),
+            ResultRow.WithPrefix(divider.InputCurrentAmpere, "A", "I_in"),
+            ResultRow.WithPrefix(divider.SourceResistanceOhm, "Ω", "R_i = R1 ∥ R2"),
+            ResultRow.WithPrefix(divider.UpperPowerWatt, "W", "P(R1)"),
+            ResultRow.WithPrefix(divider.LowerPowerWatt, "W", "P(R2)"),
+        ];
+
+        if (loadOhm is not null)
+        {
+            analysisRows.Insert(1, ResultRow.WithPrefix(divider.UnloadedOutputVolt, "V", "U_out unloaded"));
+            analysisRows.Insert(2, ResultRow.Linear(divider.LoadDeviationPercent, "%", "Change by R_L"));
+            analysisRows.Add(ResultRow.WithPrefix(divider.OutputVolt * divider.OutputVolt / loadOhm.Value, "W", "P(R_L)"));
+        }
+    }
+
+    /// <summary>
+    /// The design uses U_in from the analysis. It reads U_in itself, so it always works with the value on the screen.
+    /// While U_in is not valid, the design shows nothing, and the message of the analysis names the problem.
+    /// </summary>
+    protected override void ComputeSections()
+    {
+        designRows = [];
+        designMessage = null;
+
+        if (!InputReader.TryReadNumber(inputText, inputUnit, UnitOption.Voltage, "input voltage", out double inputVolt, out _))
+        {
+            return;
+        }
+
+        // On a negative rail the wanted output is negative too, so only the ratio has to lie between 0 and 1.
+        if (!InputReader.TryReadNumber(wantedText, wantedUnit, UnitOption.Voltage, "wanted output", out double wantedVolt, out designMessage)
+            || !InputReader.TryReadPositive(totalText, totalUnit, UnitOption.Resistance, "total R1 + R2", out double totalOhm, out designMessage))
+        {
+            return;
+        }
+
+        double ratio = wantedVolt / inputVolt;
+
+        if (!(ratio > 0 && ratio < 1))
+        {
+            designMessage = "The wanted output must lie between zero and the input voltage, with the same sign.";
+            return;
+        }
+
+        // An extreme total fails only the design, so the analysis above keeps its results.
+        try
+        {
+            DividerPair pair = DividerDesign.BestPair(ratio, totalOhm, series);
+            double outputVolt = inputVolt * pair.Ratio;
+
+            designRows =
+            [
+                ResultRow.WithPrefix(pair.UpperOhm, "Ω", "R1", mark: RowMark.Result),
+                ResultRow.WithPrefix(pair.LowerOhm, "Ω", "R2", mark: RowMark.Result),
+                ResultRow.WithPrefix(pair.TotalOhm, "Ω", "R1 + R2"),
+                ResultRow.WithPrefix(outputVolt, "V", "U_out unloaded"),
+                ResultRow.Linear((pair.Ratio / ratio - 1) * 100, "%", "Deviation"),
+                ResultRow.WithPrefix(inputVolt / pair.TotalOhm, "A", "Cross current"),
+            ];
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            designRows = [];
+            designMessage = InputReader.RangeMessage;
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["inputVoltage"] = inputText,
+        ["inputVoltageUnit"] = inputUnit,
+        ["upperResistance"] = upperText,
+        ["lowerResistance"] = lowerText,
+        ["loadResistance"] = loadText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["wanted"] = wantedText,
+        ["wantedUnit"] = wantedUnit,
+        ["total"] = totalText,
+        ["totalUnit"] = totalUnit,
+        ["series"] = series.ToString(),
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        inputText = values.Get("inputVoltage", inputText);
+        inputUnit = values.GetUnit("inputVoltageUnit", inputUnit, UnitOption.Voltage);
+        upperText = values.Get("upperResistance", upperText);
+        lowerText = values.Get("lowerResistance", lowerText);
+        loadText = values.Get("loadResistance", loadText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        wantedText = values.Get("wanted", wantedText);
+        wantedUnit = values.GetUnit("wantedUnit", wantedUnit, UnitOption.Voltage);
+        totalText = values.Get("total", totalText);
+        totalUnit = values.GetUnit("totalUnit", totalUnit, UnitOption.Resistance);
+        series = values.GetEnum("series", series);
+    }
+}

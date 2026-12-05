@@ -1,0 +1,256 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the ripple of a mains rectifier with a smoothing capacitor and a constant load current: ΔU = I / (f<sub>r</sub>·C),
+    which is a little on the safe side. U is the rated RMS voltage of the transformer winding under load, for a center tap that of
+    each half. A small transformer gives noticeably more at light load, so Û and U<sub>R</sub> are higher there. The diodes and the
+    capacitor carry short current pulses of many times I<sub>F</sub> mean, and the winding resistance is neglected.
+</p>
+
+<div class="input-row">
+    <label>
+        Circuit
+        <select @bind="circuit" @bind:after="Calculate">
+            <option value="@RectifierCircuit.Bridge">Bridge</option>
+            <option value="@RectifierCircuit.CenterTap">Center tap</option>
+            <option value="@RectifierCircuit.HalfWave">Half-wave</option>
+        </select>
+    </label>
+    <label>
+        Voltage U (V RMS)
+        <input inputmode="decimal" @bind="rmsVoltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Frequency f (Hz)
+        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Diode U_F (V)" />
+        <input inputmode="decimal" @bind="diodeVoltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Load current I
+            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.SmallCurrent" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            Capacitance C
+            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    <label>
+        Wanted ΔU (V, optional)
+        <input inputmode="decimal" @bind="targetRippleText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Output" Rows="outputRows" />
+            <ResultGroup Title="Diodes" Rows="diodeRows" />
+            @if (designRows.Count > 0)
+            {
+                <ResultGroup Title="For the wanted ΔU" Rows="designRows" />
+            }
+        </div>
+        <p class="formula">Û = √2·U − n·U<sub>F</sub>, ΔU = I / (f<sub>r</sub>·C) with f<sub>r</sub> = f (half-wave) or 2f, U<sub>mean</sub> = Û − ΔU/2, C = I / (f<sub>r</sub>·ΔU)</p>
+
+        @if (scale is not null)
+        {
+            <LinePlot Scale="scale" Curves="curves" Description="The rectified winding voltage and the capacitor voltage over two ripple periods." />
+        }
+    </div>
+}
+
+@code {
+    private RectifierCircuit circuit = RectifierCircuit.Bridge;
+    private string rmsVoltText = "12";
+    private string frequencyText = "50";
+    private string diodeVoltText = "0.7";
+    private string loadText = "1";
+    private string loadUnit = "A";
+    private string capacitanceText = "4700";
+    private string capacitanceUnit = "µF";
+    private string targetRippleText = "";
+
+    private List<ResultRow> outputRows = [];
+    private List<ResultRow> diodeRows = [];
+    private List<ResultRow> designRows = [];
+    private LinearChartScale? scale;
+    private List<ChartCurve> curves = [];
+
+    protected override void ClearResults()
+    {
+        outputRows = [];
+        diodeRows = [];
+        designRows = [];
+        scale = null;
+        curves = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(rmsVoltText, "voltage U", out double rmsVolt, out errorMessage)
+            || !InputReader.TryReadPositive(frequencyText, "frequency f", out double frequency, out errorMessage)
+            || !InputReader.TryReadNotNegative(diodeVoltText, "diode voltage", out double diodeVolt, out errorMessage)
+            || !InputReader.TryReadNotNegative(loadText, loadUnit, UnitOption.SmallCurrent, "load current", out double loadAmpere, out errorMessage)
+            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+        {
+            return;
+        }
+
+        var rectifier = new Rectifier(circuit, rmsVolt, frequency, diodeVolt, loadAmpere);
+        double ripple = rectifier.RippleVolt(capacitance);
+
+        if (!CheckFinite(rectifier.PeakVolt, ripple, rectifier.ReverseVolt))
+        {
+            return;
+        }
+
+        if (ripple >= rectifier.PeakVolt)
+        {
+            errorMessage = "ΔU would reach Û, so the capacitor would empty within one ripple period. C must be larger or the load current smaller.";
+            return;
+        }
+
+        if (ripple > 0.2 * rectifier.PeakVolt)
+        {
+            AddWarning("The ripple is more than 20 % of Û. So the estimate is rough, and a following regulator may drop out.");
+        }
+
+        AddDesignRows(rectifier);
+
+        // With a wanted ΔU, the user came for the capacitor, so "C needed" is the result instead.
+        outputRows =
+        [
+            ResultRow.WithPrefix(rectifier.PeakVolt, "V", "Û"),
+            ResultRow.WithPrefix(ripple, "V", "ΔU (pp)", mark: designRows.Count == 0 ? RowMark.Result : RowMark.None),
+            ResultRow.WithPrefix(rectifier.MeanVolt(capacitance), "V", "U mean"),
+            ResultRow.WithPrefix(rectifier.PeakVolt - ripple, "V", "U min"),
+            ResultRow.WithPrefix(Rectifier.RippleRmsVolt(ripple), "V", "Ripple RMS"),
+            ResultRow.WithPrefix(rectifier.RippleHz, "Hz", "f_r"),
+        ];
+
+        diodeRows =
+        [
+            ResultRow.Text(rectifier.DiodesInPath.ToString(System.Globalization.CultureInfo.InvariantCulture), "Diodes in path"),
+            ResultRow.WithPrefix(rectifier.ReverseVolt, "V", "U_R max"),
+            ResultRow.WithPrefix(rectifier.DiodeMeanAmpere, "A", "I_F mean each"),
+        ];
+
+        if (!TryDraw(() => DrawChart(rectifier, capacitance)))
+        {
+            scale = null;
+        }
+    }
+
+    private void AddDesignRows(Rectifier rectifier)
+    {
+        if (string.IsNullOrWhiteSpace(targetRippleText))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadPositive(targetRippleText, "wanted ripple ΔU", out double targetRipple, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the needed capacitance"));
+            return;
+        }
+
+        if (rectifier.LoadAmpere == 0)
+        {
+            AddWarning("Without a load current, any C keeps the ripple at zero.");
+            return;
+        }
+
+        if (targetRipple >= rectifier.PeakVolt)
+        {
+            AddWarning("The wanted ΔU is not below Û. So the capacitor would empty within one ripple period, and the card gives no C.");
+            return;
+        }
+
+        double needed = rectifier.CapacitanceFor(targetRipple);
+
+        // A tiny load current with a large ΔU can round C to 0, which has no standard value above it.
+        if (!(needed > 0) || !double.IsFinite(needed))
+        {
+            AddWarning(InputReader.RangeMessage);
+            return;
+        }
+
+        designRows.Add(ResultRow.WithPrefix(needed, "F", "C needed", mark: RowMark.Result));
+        designRows.Add(ResultRow.WithPrefix(StandardValue.NextAtOrAbove(needed, ESeries.E6), "F", "Next E6 value"));
+    }
+
+    /// <summary>
+    /// Two ripple periods, stepped through with ideal diodes: the capacitor follows the winding while that is higher,
+    /// and otherwise falls by I·Δt/C. The curve starts at the peak, so it shows the real ripple, a bit below the estimate.
+    /// </summary>
+    private void DrawChart(Rectifier rectifier, double capacitance)
+    {
+        const int pointCount = 400;
+        double end = 2 / rectifier.RippleHz;
+        double step = end / pointCount;
+        double capacitorVolt = rectifier.PeakVolt;
+        var sourcePoints = new List<ChartPoint>();
+        var capacitorPoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double time = index * step;
+
+            // The time starts at the crest of the sine, where the capacitor is fully charged.
+            double sine = Math.Cos(2 * Math.PI * rectifier.FrequencyHz * time);
+            double winding = rectifier.Circuit == RectifierCircuit.HalfWave ? Math.Max(sine, 0) : Math.Abs(sine);
+            double source = Math.Max(Math.Sqrt(2) * rectifier.RmsVolt * winding - rectifier.DiodesInPath * rectifier.DiodeVolt, 0);
+
+            if (index > 0)
+            {
+                capacitorVolt = Math.Max(source, capacitorVolt - rectifier.LoadAmpere * step / capacitance);
+            }
+
+            sourcePoints.Add(new ChartPoint(time, source));
+            capacitorPoints.Add(new ChartPoint(time, capacitorVolt));
+        }
+
+        curves = [new ChartCurve("Rectified", sourcePoints, CurveStyle.Dashed), new ChartCurve("u_C", capacitorPoints)];
+        scale = LinearChartScale.Around(curves, "s", "V", 0);
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["circuit"] = circuit.ToString(),
+        ["voltage"] = rmsVoltText,
+        ["frequency"] = frequencyText,
+        ["diodeVoltage"] = diodeVoltText,
+        ["loadCurrent"] = loadText,
+        ["loadCurrentUnit"] = loadUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+        ["ripple"] = targetRippleText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        circuit = values.GetEnum("circuit", circuit);
+        rmsVoltText = values.Get("voltage", rmsVoltText);
+        frequencyText = values.Get("frequency", frequencyText);
+        diodeVoltText = values.Get("diodeVoltage", diodeVoltText);
+        loadText = values.Get("loadCurrent", loadText);
+        loadUnit = values.GetUnit("loadCurrentUnit", loadUnit, UnitOption.SmallCurrent);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        targetRippleText = values.Get("ripple", targetRippleText);
+    }
+}

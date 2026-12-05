@@ -1,0 +1,27 @@
+@*
+    The legend above a chart: a short line in the style of each curve, then its name.
+*@
+@if (Entries.Count > 0 || HasDot)
+{
+    <div class="chart-legend">
+        @foreach ((string label, CurveStyle style) in Entries)
+        {
+            <span class="@($"legend {ChartCurve.CssClass(style)}")"><SubscriptText Text="@label" /></span>
+        }
+        @if (HasDot)
+        {
+            <span class="legend dot"><SubscriptText Text="@DotLabel" /></span>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<(string Label, CurveStyle Style)> Entries { get; set; } = [];
+
+    [Parameter]
+    public bool HasDot { get; set; }
+
+    [Parameter]
+    public string DotLabel { get; set; } = "";
+}

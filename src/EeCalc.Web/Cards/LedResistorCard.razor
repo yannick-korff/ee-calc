@@ -1,0 +1,189 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the series resistor for n LEDs in one string: R = (U<sub>s</sub> − n·U<sub>F</sub>) / I<sub>F</sub>. It takes the next standard value
+    at or above, so the current is at most I<sub>F</sub>, and it picks a resistor rating of at least twice the power.
+    U<sub>F</sub> is taken as constant, although in reality it rises a little with the current. Each parallel string needs its own resistor.
+</p>
+
+<div class="input-row">
+    <label>
+        <SubscriptText Text="Supply voltage U_s (V)" />
+        <input inputmode="decimal" @bind="supplyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Forward voltage U_F (V)" />
+        <input inputmode="decimal" list="forward-voltages" @bind="forwardVoltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Forward current I_F" />
+            <input inputmode="decimal" @bind="forwardCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.SmallCurrent" @bind-Value="forwardCurrentUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <label>
+        LEDs per string n
+        <input inputmode="numeric" @bind="countText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Strings
+        <input inputmode="numeric" @bind="stringsText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
+</div>
+
+@* Typical forward voltages: red, yellow, green (old), and white or blue. *@
+<datalist id="forward-voltages">
+    <option value="1.8"></option>
+    <option value="2.0"></option>
+    <option value="2.2"></option>
+    <option value="3.0"></option>
+    <option value="3.2"></option>
+</datalist>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Resistor" Rows="resistorRows" />
+            <ResultGroup Title="String" Rows="stringRows" />
+        </div>
+        <p class="formula">
+            R = (U<sub>s</sub> − n·U<sub>F</sub>) / I<sub>F</sub>, I = (U<sub>s</sub> − n·U<sub>F</sub>) / R<sub>std</sub>,
+            P<sub>R</sub> = I²·R<sub>std</sub>, η = n·U<sub>F</sub> / U<sub>s</sub>
+        </p>
+    </div>
+}
+
+@code {
+    private static readonly double[] ResistorRatingsWatt = [0.125, 0.25, 0.5, 1, 2, 3, 5, 10];
+
+    private string supplyText = "12";
+    private string forwardVoltText = "3.2";
+    private string forwardCurrentText = "20";
+    private string forwardCurrentUnit = "mA";
+    private string countText = "3";
+    private string stringsText = "1";
+    private ESeries series = ESeries.E24;
+
+    private List<ResultRow> resistorRows = [];
+    private List<ResultRow> stringRows = [];
+
+    protected override void ClearResults()
+    {
+        resistorRows = [];
+        stringRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(supplyText, "supply voltage", out double supplyVolt, out errorMessage)
+            || !InputReader.TryReadPositive(forwardVoltText, "forward voltage", out double forwardVolt, out errorMessage)
+            || !InputReader.TryReadPositive(forwardCurrentText, forwardCurrentUnit, UnitOption.SmallCurrent, "forward current", out double forwardAmpere, out errorMessage)
+            || !TryReadWholeNumber(countText, "number of LEDs per string", 100, out int count, out errorMessage)
+            || !TryReadWholeNumber(stringsText, "number of strings", 1000, out int strings, out errorMessage))
+        {
+            return;
+        }
+
+        if (supplyVolt <= count * forwardVolt)
+        {
+            errorMessage = $"The supply voltage must be higher than the {NumberFormatting.FormatInput(count * forwardVolt)} V that the LEDs of one string need. Use fewer LEDs per string.";
+            return;
+        }
+
+        var led = new LedResistor(supplyVolt, forwardVolt, forwardAmpere, count);
+        double standardOhm = StandardValue.NextAtOrAbove(led.ExactOhm, series);
+        double resistorWatt = led.ResistorPowerWatt(standardOhm);
+
+        if (!CheckFinite(led.ExactOhm, standardOhm, resistorWatt))
+        {
+            return;
+        }
+
+        double? rating = ResistorRatingsWatt.Where(watt => watt >= 2 * resistorWatt).Cast<double?>().FirstOrDefault();
+
+        resistorRows =
+        [
+            ResultRow.WithPrefix(led.ExactOhm, "Ω", "R exact"),
+            ResultRow.WithPrefix(standardOhm, "Ω", $"R {series}", mark: RowMark.Result),
+            ResultRow.WithPrefix(led.ResistorVolt, "V", "U_R"),
+            ResultRow.WithPrefix(resistorWatt, "W", "P_R"),
+            rating is double watt
+                ? ResultRow.WithPrefix(watt, "W", "Rating ≥ 2·P_R")
+                : ResultRow.Text("over 10 W", "Rating ≥ 2·P_R"),
+        ];
+
+        double currentAmpere = led.CurrentWith(standardOhm);
+
+        stringRows =
+        [
+            ResultRow.WithPrefix(currentAmpere, "A", "I per string"),
+            ResultRow.WithPrefix(led.LedPowerWatt(standardOhm), "W", "P of the LEDs"),
+            ResultRow.Linear(led.Efficiency * 100, "%", "η"),
+        ];
+
+        if (strings > 1)
+        {
+            stringRows.Add(ResultRow.WithPrefix(currentAmpere * strings, "A", "I total"));
+            stringRows.Add(ResultRow.WithPrefix(supplyVolt * currentAmpere * strings, "W", "P total"));
+        }
+
+        if (led.ResistorVolt < 0.1 * supplyVolt)
+        {
+            AddWarning("Less than 10 % of the supply voltage is left for the resistor. So the current depends strongly on the forward voltage and the supply voltage.");
+        }
+    }
+
+    /// <summary>
+    /// A count from 1 to a maximum. A typo gives the message for no number, and 0 or 2.5 give the range message.
+    /// </summary>
+    private static bool TryReadWholeNumber(string text, string name, int maximum, out int count, out string? message)
+    {
+        count = 0;
+        message = null;
+
+        if (!NumberFormatting.TryParse(text, out double value))
+        {
+            message = InputReader.NotANumberMessage(name);
+            return false;
+        }
+
+        if (value < 1 || value > maximum || value != Math.Floor(value))
+        {
+            message = $"The {name} must be a whole number from 1 to {maximum}.";
+            return false;
+        }
+
+        count = (int)value;
+        return true;
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["supplyVoltage"] = supplyText,
+        ["forwardVoltage"] = forwardVoltText,
+        ["forwardCurrent"] = forwardCurrentText,
+        ["forwardCurrentUnit"] = forwardCurrentUnit,
+        ["ledsPerString"] = countText,
+        ["strings"] = stringsText,
+        ["series"] = series.ToString(),
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        supplyText = values.Get("supplyVoltage", supplyText);
+        forwardVoltText = values.Get("forwardVoltage", forwardVoltText);
+        forwardCurrentText = values.Get("forwardCurrent", forwardCurrentText);
+        forwardCurrentUnit = values.GetUnit("forwardCurrentUnit", forwardCurrentUnit, UnitOption.SmallCurrent);
+        countText = values.Get("ledsPerString", countText);
+        stringsText = values.Get("strings", stringsText);
+        series = values.GetEnum("series", series);
+    }
+}

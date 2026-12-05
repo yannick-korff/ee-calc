@@ -1,0 +1,240 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card calculates a core with an air gap like a DC circuit: Θ = N·I drives the flux Φ through R<sub>m,core</sub> and R<sub>m,gap</sub> in series.
+    The core is linear, and fringing at the gap is neglected. Saturation is not included: µ<sub>r</sub> of electrical steel falls above about 1.5 T,
+    and ferrite saturates at about 0.4 T at 100 °C. The gap typically stores most of the energy.
+</p>
+
+<div class="input-row">
+    <label>
+        Turns N
+        <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Cross-section A (mm²)
+        <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Core permeability µ_r" />
+        <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+@* The core path is some cm long and the gap some tenths of a mm, so each has its own unit. *@
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Core path l_Fe" />
+            <input inputmode="decimal" @bind="pathText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Length" @bind-Value="pathUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            Gap δ (total)
+            <input inputmode="decimal" @bind="gapText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Length" @bind-Value="gapUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <label class="wide">
+        Given
+        <select @bind="FromCurrentChoice" @bind:after="Calculate">
+            <option value="true">Current I</option>
+            <option value="false">Flux density B</option>
+        </select>
+    </label>
+    @if (fromCurrent)
+    {
+        <span class="value-unit">
+            <label>
+                Current I
+                <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Flux density B
+                <input inputmode="decimal" @bind="fluxDensityText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.FluxDensity" @bind-Value="fluxDensityUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Saturation B_sat (optional)" />
+            <input inputmode="decimal" @bind="saturationText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.FluxDensity" @bind-Value="saturationUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Circuit" Rows="circuitRows" />
+            <ResultGroup Title="Operating point" Rows="pointRows" />
+        </div>
+        <p class="formula">R<sub>m</sub> = l<sub>Fe</sub>/(µ₀·µ<sub>r</sub>·A) + δ/(µ₀·A), Φ = N·I/R<sub>m</sub>, B = Φ/A, L = N²/R<sub>m</sub>, F = B²·A/(2µ₀) per gap</p>
+    </div>
+}
+
+@code {
+    private string turnsText = "200";
+    private string areaText = "100";
+    private string permeabilityText = "2000";
+    private string pathText = "10";
+    private string pathUnit = "cm";
+    private string gapText = "0.5";
+    private string gapUnit = "mm";
+    private bool fromCurrent = true;
+    private string FromCurrentChoice { get => ToChoice(fromCurrent); set => fromCurrent = value == "true"; }
+    private string currentText = "1";
+    private string currentUnit = "A";
+    private string fluxDensityText = "300";
+    private string fluxDensityUnit = "mT";
+    private string saturationText = "";
+    private string saturationUnit = "mT";
+
+    private List<ResultRow> circuitRows = [];
+    private List<ResultRow> pointRows = [];
+
+    protected override void ClearResults()
+    {
+        circuitRows = [];
+        pointRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+            || !InputReader.TryReadPositive(areaText, "mm²", UnitOption.Area, "cross-section", out double area, out errorMessage)
+            || !InputReader.TryReadPositive(permeabilityText, "relative permeability µr", out double permeability, out errorMessage)
+            || !InputReader.TryReadNotNegative(pathText, pathUnit, UnitOption.Length, "core path length", out double path, out errorMessage)
+            || !InputReader.TryReadNotNegative(gapText, gapUnit, UnitOption.Length, "air gap", out double gap, out errorMessage))
+        {
+            return;
+        }
+
+        if (path == 0 && gap == 0)
+        {
+            errorMessage = "The core path and the gap must not both be zero.";
+            return;
+        }
+
+        var circuit = new MagneticCircuit(turns, area, path, permeability, gap);
+        double currentAmpere;
+        double fluxDensity;
+
+        if (fromCurrent)
+        {
+            if (!InputReader.TryReadNumber(currentText, currentUnit, UnitOption.Current, "current", out currentAmpere, out errorMessage))
+            {
+                return;
+            }
+
+            fluxDensity = circuit.FluxDensityTesla(currentAmpere);
+        }
+        else
+        {
+            if (!InputReader.TryReadNumber(fluxDensityText, fluxDensityUnit, UnitOption.FluxDensity, "flux density", out fluxDensity, out errorMessage))
+            {
+                return;
+            }
+
+            currentAmpere = circuit.CurrentForFluxDensity(fluxDensity);
+        }
+
+        double energy = circuit.EnergyJoule(currentAmpere);
+
+        if (!CheckFinite(circuit.InductanceHenry, fluxDensity, currentAmpere, energy))
+        {
+            return;
+        }
+
+        circuitRows =
+        [
+            ResultRow.WithPrefix(circuit.InductanceHenry, "H", "L", mark: RowMark.Result),
+
+            // The table lowers only a plain index, so "core" and "gap" stand after it like in "H core".
+            ResultRow.WithPrefix(circuit.CoreReluctance, "A/Wb", "R_m core"),
+            ResultRow.WithPrefix(circuit.GapReluctance, "A/Wb", "R_m gap"),
+            ResultRow.WithPrefix(circuit.InductanceHenry / (turns * (double)turns), "H", "A_L"),
+        ];
+
+        // Without a core path, there is no core whose permeability the gap could lower.
+        if (path > 0)
+        {
+            circuitRows.Insert(3, ResultRow.Linear(circuit.EffectivePermeability, "", "µ_e"));
+        }
+
+        pointRows =
+        [
+            fromCurrent
+                ? ResultRow.WithPrefix(fluxDensity, "T", "B", mark: RowMark.Result)
+                : ResultRow.WithPrefix(currentAmpere, "A", "I", mark: RowMark.Result),
+            ResultRow.WithPrefix(fluxDensity * area, "Wb", "Φ"),
+            ResultRow.WithPrefix(turns * currentAmpere, "A", "Θ = N·I"),
+            ResultRow.WithPrefix(circuit.CoreFieldAmperePerMeter(fluxDensity), "A/m", "H core"),
+            ResultRow.WithPrefix(circuit.GapFieldAmperePerMeter(fluxDensity), "A/m", "H gap"),
+            ResultRow.WithPrefix(energy, "J", "W"),
+            ResultRow.Linear(circuit.GapEnergyShare * 100, "%", "W in the gap"),
+            ResultRow.WithPrefix(circuit.HoldingForceNewton(fluxDensity), "N", "F per gap"),
+        ];
+
+        if (!InputReader.TryReadOptionalPositive(saturationText, saturationUnit, UnitOption.FluxDensity, "saturation flux density", out double? saturation, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the check against saturation"));
+        }
+        else if (saturation is double limit && Math.Abs(fluxDensity) > limit)
+        {
+            AddWarning("The flux density exceeds the saturation flux density. The core saturates, so its permeability drops and the real current is much higher.");
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["turns"] = turnsText,
+        ["coreArea"] = areaText,
+        ["permeability"] = permeabilityText,
+        ["corePath"] = pathText,
+        ["corePathUnit"] = pathUnit,
+        ["gap"] = gapText,
+        ["gapUnit"] = gapUnit,
+        ["fromCurrent"] = ShareValues.FromBool(fromCurrent),
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+        ["fluxDensity"] = fluxDensityText,
+        ["fluxDensityUnit"] = fluxDensityUnit,
+        ["saturationFluxDensity"] = saturationText,
+        ["saturationFluxDensityUnit"] = saturationUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        turnsText = values.Get("turns", turnsText);
+        areaText = values.Get("coreArea", areaText);
+        permeabilityText = values.Get("permeability", permeabilityText);
+        pathText = values.Get("corePath", pathText);
+        pathUnit = values.GetUnit("corePathUnit", pathUnit, UnitOption.Length);
+        gapText = values.Get("gap", gapText);
+        gapUnit = values.GetUnit("gapUnit", gapUnit, UnitOption.Length);
+        fromCurrent = values.GetBool("fromCurrent", fromCurrent);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        fluxDensityText = values.Get("fluxDensity", fluxDensityText);
+        fluxDensityUnit = values.GetUnit("fluxDensityUnit", fluxDensityUnit, UnitOption.FluxDensity);
+        saturationText = values.Get("saturationFluxDensity", saturationText);
+        saturationUnit = values.GetUnit("saturationFluxDensityUnit", saturationUnit, UnitOption.FluxDensity);
+    }
+}

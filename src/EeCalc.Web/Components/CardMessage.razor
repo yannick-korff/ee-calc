@@ -1,0 +1,16 @@
+@*
+    The message line of a card. An error greys out the results, and a warning stands above them.
+    The line is always there, so a screen reader announces a new message (role="status").
+    The class "error" lets app.css mark the field with the cursor.
+*@
+<p class="@CssClass" role="status">@(Error ?? Warning)</p>
+
+@code {
+    [Parameter]
+    public string? Error { get; set; }
+
+    [Parameter]
+    public string? Warning { get; set; }
+
+    private string CssClass => Error is not null ? "message error" : Warning is not null ? "message warning" : "message";
+}

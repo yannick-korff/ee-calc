@@ -1,0 +1,246 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    A series RLC circuit is switched to a DC voltage U at t = 0, with no current at the start.
+    The damping ratio ζ = (R/2)·√(C/L) decides the case: ζ &lt; 1 oscillates around U, ζ = 1 reaches U fastest without
+    overshoot, and ζ &gt; 1 creeps. Overshoot, rise time and the ±2 % band of the settling time refer to the step from
+    u<sub>C</sub>(0) to U.
+</p>
+
+<div class="input-row">
+    <label>
+        Voltage U after the switch (V)
+        <input inputmode="decimal" @bind="sourceText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Start voltage u_C(0) (V)" />
+        <input inputmode="decimal" @bind="startVoltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <span class="value-unit">
+        <label>
+            Resistance R
+            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Inductance L
+            <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            Capacitance C
+            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Damping" Rows="dampingRows" />
+            @if (responseRows.Count > 0)
+            {
+                <ResultGroup Title="Response" Rows="responseRows" />
+            }
+        </div>
+        <p class="formula">α = R/(2L), ω₀ = 1/√(L·C), ζ = α/ω₀, ω<sub>d</sub> = ω₀·√(1 − ζ²), overshoot = exp(−π·ζ/√(1 − ζ²))</p>
+
+        @if (voltScale is not null && currentScale is not null)
+        {
+            <LinePlot Scale="voltScale" Curves="voltCurves" Levels="voltLevels" Markers="markers"
+                      Description="Capacitor voltage over the time after the switch." />
+            <LinePlot Scale="currentScale" Curves="currentCurves"
+                      Description="Current over the time after the switch." />
+        }
+    </div>
+}
+
+@code {
+    private string sourceText = "10";
+    private string startVoltText = "0";
+    private string resistanceText = "20";
+    private string resistanceUnit = "Ω";
+    private string inductanceText = "10";
+    private string inductanceUnit = "mH";
+    private string capacitanceText = "1";
+    private string capacitanceUnit = "µF";
+
+    private List<ResultRow> dampingRows = [];
+    private List<ResultRow> responseRows = [];
+    private LinearChartScale? voltScale;
+    private LinearChartScale? currentScale;
+    private List<ChartCurve> voltCurves = [];
+    private List<ChartCurve> currentCurves = [];
+    private List<ChartLevel> voltLevels = [];
+    private List<ChartMarker> markers = [];
+
+    protected override void ClearResults()
+    {
+        dampingRows = [];
+        responseRows = [];
+        voltScale = null;
+        currentScale = null;
+        voltCurves = [];
+        currentCurves = [];
+        voltLevels = [];
+        markers = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadNumber(sourceText, "voltage U", out double sourceVolt, out errorMessage)
+            || !InputReader.TryReadNumber(startVoltText, "start voltage of the capacitor", out double startVolt, out errorMessage)
+            || !InputReader.TryReadNotNegative(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage)
+            || !InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out double inductance, out errorMessage)
+            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+        {
+            return;
+        }
+
+        var response = new RlcStepResponse(resistance, inductance, capacitance, sourceVolt, startVolt);
+        double riseTime = response.RiseTimeSecond;
+        double settlingTime = response.SettlingTimeSecond;
+
+        // The peak lies beyond U by the overshoot, measured in parts of the step from u_C(0) to U.
+        double peakVolt = sourceVolt + response.StepVolt * response.OvershootPercent / 100;
+
+        if (!CheckFinite(riseTime, response.PeakCurrentAmpere, response.CriticalResistanceOhm, peakVolt))
+        {
+            return;
+        }
+
+        string caseText = response.Case switch
+        {
+            DampingCase.Underdamped => "underdamped (oscillates)",
+            DampingCase.CriticallyDamped => "critically damped",
+            _ => "overdamped (creeps)",
+        };
+
+        dampingRows =
+        [
+            ResultRow.Text(caseText, "Case", mark: RowMark.Result),
+            ResultRow.Linear(response.DampingRatio, "", "ζ"),
+            ResultRow.Linear(response.DampingCoefficient, "1/s", "α"),
+            ResultRow.WithPrefix(response.NaturalAngularFrequency / (2 * Math.PI), "Hz", "f₀"),
+            ResultRow.WithPrefix(response.CriticalResistanceOhm, "Ω", "R for ζ = 1"),
+        ];
+
+        if (response.Case == DampingCase.Underdamped)
+        {
+            dampingRows.Add(ResultRow.WithPrefix(response.DampedAngularFrequency / (2 * Math.PI), "Hz", "f_d"));
+        }
+
+        if (response.StepVolt == 0)
+        {
+            AddWarning("U equals the start voltage, so the capacitor keeps its voltage and there is no step response to show.");
+            return;
+        }
+
+        responseRows =
+        [
+            ResultRow.Linear(response.OvershootPercent, "%", "Overshoot"),
+            ResultRow.WithPrefix(riseTime, "s", "Rise time 10–90 %"),
+            ResultRow.WithPrefix(settlingTime, "s", "Settling ±2 %", mayBeInfinite: true),
+            ResultRow.WithPrefix(response.PeakCurrentAmpere, "A", "i peak"),
+            ResultRow.WithPrefix(response.PeakCurrentTimeSecond, "s", "Time of i peak"),
+        ];
+
+        if (response.PeakTimeSecond is double peakTime)
+        {
+            responseRows.Insert(1, ResultRow.WithPrefix(peakVolt, "V", "u_C peak"));
+            responseRows.Insert(2, ResultRow.WithPrefix(peakTime, "s", "Time of u_C peak t_p"));
+        }
+
+        if (!double.IsFinite(settlingTime))
+        {
+            AddWarning("Without R the oscillation never decays, so there is no settling time.");
+        }
+
+        if (!TryDraw(() => DrawCharts(response, settlingTime)))
+        {
+            voltScale = null;
+            currentScale = null;
+        }
+    }
+
+    /// <summary>
+    /// Both curves until the response has settled, at most ten periods of the oscillation, so a weakly damped
+    /// circuit still shows single periods. Without damping, five periods are shown.
+    /// </summary>
+    private void DrawCharts(RlcStepResponse response, double settlingTime)
+    {
+        double end;
+
+        if (response.Case == DampingCase.Underdamped)
+        {
+            double period = 2 * Math.PI / response.DampedAngularFrequency;
+            end = double.IsFinite(settlingTime) ? Math.Min(1.2 * settlingTime, 10 * period) : 5 * period;
+        }
+        else
+        {
+            end = 1.3 * settlingTime;
+        }
+
+        if (!(end > 0) || !double.IsFinite(end))
+        {
+            return;
+        }
+
+        const int pointCount = 400;
+        var voltPoints = new List<ChartPoint>();
+        var currentPoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double time = end * index / pointCount;
+            voltPoints.Add(new ChartPoint(time, response.CapacitorVoltAt(time)));
+            currentPoints.Add(new ChartPoint(time, response.CurrentAt(time)));
+        }
+
+        voltCurves = [new ChartCurve("u_C", voltPoints)];
+        currentCurves = [new ChartCurve("i", currentPoints, CurveStyle.Dashed)];
+        voltScale = LinearChartScale.Around(voltCurves, "s", "V", 0, response.StartVolt, response.SourceVolt);
+        currentScale = LinearChartScale.Around(currentCurves, "s", "A", 0);
+        voltLevels = [new ChartLevel(response.SourceVolt, "U")];
+
+        if (response.PeakTimeSecond is double peakTime && peakTime <= end)
+        {
+            markers = [new ChartMarker(peakTime, "t_p")];
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["voltage"] = sourceText,
+        ["startVoltage"] = startVoltText,
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        sourceText = values.Get("voltage", sourceText);
+        startVoltText = values.Get("startVoltage", startVoltText);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+    }
+}

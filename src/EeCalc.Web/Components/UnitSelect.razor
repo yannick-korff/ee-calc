@@ -1,0 +1,35 @@
+@*
+    A select box for the unit of a value, for example MHz or nF, with the lists from UnitOption.
+    Used like an input: <UnitSelect Units="UnitOption.Frequency" @bind-Value="frequencyUnit" @bind-Value:after="Calculate" />
+*@
+<label>
+    @Label
+    <select value="@Value" @onchange="OnChange">
+        @foreach (UnitOption unit in Units)
+        {
+            <option value="@unit.Symbol">@unit.Symbol</option>
+        }
+    </select>
+</label>
+
+@code {
+    [Parameter, EditorRequired]
+    public UnitOption[] Units { get; set; } = [];
+
+    /// <summary>
+    /// The symbol of the selected unit, for example "MHz".
+    /// </summary>
+    [Parameter]
+    public string Value { get; set; } = "";
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Unit";
+
+    private Task OnChange(ChangeEventArgs args)
+    {
+        return ValueChanged.InvokeAsync(args.Value?.ToString() ?? "");
+    }
+}

@@ -1,0 +1,158 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    Any two of U, I, R and P give the other two and the conductance G = 1/R. All values are magnitudes at one resistor.
+    For AC, enter the RMS values of a purely resistive load.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Known
+        <select @bind="inputs" @bind:after="Calculate">
+            <option value="@OhmsLawInputs.VoltageCurrent">U and I</option>
+            <option value="@OhmsLawInputs.VoltageResistance">U and R</option>
+            <option value="@OhmsLawInputs.VoltagePower">U and P</option>
+            <option value="@OhmsLawInputs.CurrentResistance">I and R</option>
+            <option value="@OhmsLawInputs.CurrentPower">I and P</option>
+            <option value="@OhmsLawInputs.ResistancePower">R and P</option>
+        </select>
+    </label>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            @FirstQuantity.Label
+            <input inputmode="decimal" @bind="FirstQuantity.Text" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="FirstQuantity.Units" @bind-Value="FirstQuantity.Unit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            @SecondQuantity.Label
+            <input inputmode="decimal" @bind="SecondQuantity.Text" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="SecondQuantity.Units" @bind-Value="SecondQuantity.Unit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Resistor" Rows="rows" />
+        </div>
+        <p class="formula">U = R·I, P = U·I = I²·R = U²/R</p>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// A quantity of Ohm's law with its own field and unit. Each quantity keeps its value when the pair changes,
+    /// so switching from "U and I" to "U and R" never reads 500 mA as 500 Ω.
+    /// </summary>
+    private sealed class QuantityInput(string label, string name, UnitOption[] units, string text, string unit)
+    {
+        /// <summary>
+        /// The name and the symbol of the formula, for example "Voltage U". The select next to the field sets the unit.
+        /// </summary>
+        public string Label { get; } = label;
+
+        /// <summary>
+        /// The name in messages, also the key of the field in a link.
+        /// </summary>
+        public string Name { get; } = name;
+
+        public UnitOption[] Units { get; } = units;
+
+        public string Text { get; set; } = text;
+
+        public string Unit { get; set; } = unit;
+    }
+
+    private OhmsLawInputs inputs = OhmsLawInputs.VoltageCurrent;
+
+    // The defaults belong together (12 V, 500 mA, 24 Ω, 6 W), so every pair gives the same resistor at first.
+    private readonly QuantityInput voltage = new("Voltage U", "voltage", UnitOption.Voltage, "12", "V");
+    private readonly QuantityInput current = new("Current I", "current", UnitOption.Current, "500", "mA");
+    private readonly QuantityInput resistance = new("Resistance R", "resistance", UnitOption.Resistance, "24", "Ω");
+    private readonly QuantityInput power = new("Power P", "power", UnitOption.Power, "6", "W");
+
+    private List<ResultRow> rows = [];
+
+    private QuantityInput[] Quantities => [voltage, current, resistance, power];
+
+    private QuantityInput FirstQuantity => inputs switch
+    {
+        OhmsLawInputs.VoltageCurrent or OhmsLawInputs.VoltageResistance or OhmsLawInputs.VoltagePower => voltage,
+        OhmsLawInputs.CurrentResistance or OhmsLawInputs.CurrentPower => current,
+        _ => resistance,
+    };
+
+    private QuantityInput SecondQuantity => inputs switch
+    {
+        OhmsLawInputs.VoltageCurrent => current,
+        OhmsLawInputs.VoltageResistance or OhmsLawInputs.CurrentResistance => resistance,
+        _ => power,
+    };
+
+    /// <summary>
+    /// The user came for the two quantities that are not given, so these are the result. The two given ones are inputs.
+    /// </summary>
+    private RowMark Mark(QuantityInput quantity) =>
+        quantity == FirstQuantity || quantity == SecondQuantity ? RowMark.Input : RowMark.Result;
+
+    protected override void ClearResults()
+    {
+        rows = [];
+    }
+
+    protected override void Compute()
+    {
+        QuantityInput firstQuantity = FirstQuantity;
+        QuantityInput secondQuantity = SecondQuantity;
+
+        if (!InputReader.TryReadPositive(firstQuantity.Text, firstQuantity.Unit, firstQuantity.Units, firstQuantity.Name, out double first, out errorMessage)
+            || !InputReader.TryReadPositive(secondQuantity.Text, secondQuantity.Unit, secondQuantity.Units, secondQuantity.Name, out double second, out errorMessage))
+        {
+            return;
+        }
+
+        OhmsLawResult result = OhmsLaw.Solve(inputs, first, second);
+
+        rows =
+        [
+            ResultRow.WithPrefix(result.VoltageVolt, "V", "U", mark: Mark(voltage)),
+            ResultRow.WithPrefix(result.CurrentAmpere, "A", "I", mark: Mark(current)),
+            ResultRow.WithPrefix(result.ResistanceOhm, "Ω", "R", mark: Mark(resistance)),
+            ResultRow.WithPrefix(result.PowerWatt, "W", "P", mark: Mark(power)),
+            ResultRow.WithPrefix(result.ConductanceSiemens, "S", "G = 1/R"),
+        ];
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues { ["known"] = inputs.ToString() };
+
+        foreach (QuantityInput quantity in Quantities)
+        {
+            values[quantity.Name] = quantity.Text;
+            values[$"{quantity.Name}Unit"] = quantity.Unit;
+        }
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        inputs = values.GetEnum("known", inputs);
+
+        foreach (QuantityInput quantity in Quantities)
+        {
+            quantity.Text = values.Get(quantity.Name, quantity.Text);
+            quantity.Unit = values.GetUnit($"{quantity.Name}Unit", quantity.Unit, quantity.Units);
+        }
+    }
+}

@@ -1,0 +1,184 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the RMS value, the rectified mean and the DC mean of common waveforms with the peak Û. An average-responding
+    meter shows 1.1107 times the rectified mean, the form factor of a sine. So with DC coupling it reads the RMS value right
+    only for waveforms with F = 1.1107, such as the sine and |sin|. With AC coupling, both meters see only the AC part u − ū.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Waveform
+        <select @bind="waveform.Shape" @bind:after="Calculate">
+            @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
+            {
+                <option value="@shape">@name</option>
+            }
+        </select>
+    </label>
+    @if (waveform.HasParameter)
+    {
+        <label>
+            @waveform.ParameterLabel
+            <input inputmode="decimal" @bind="waveform.ParameterText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    <label>
+        Peak Û (V)
+        <input inputmode="decimal" @bind="peakText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Meter coupling
+        <select @bind="AcCoupledChoice" @bind:after="Calculate">
+            <option value="false">DC</option>
+            <option value="true">AC</option>
+        </select>
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Values" Rows="valueRows" />
+            <ResultGroup Title="Factors" Rows="factorRows" />
+            <ResultGroup Title="Meter reading" Rows="meterRows" />
+        </div>
+        <p class="formula">U = √(1/T·∫u² dt), |u|‾ = 1/T·∫|u| dt, ū = 1/T·∫u dt, F = U/|u|‾, C = u<sub>max</sub>/U, U~ = √(U² − ū²)</p>
+
+        @if (waveScale is not null)
+        {
+            <LinePlot Scale="waveScale" Curves="waveCurves" Levels="waveLevels" Description="One period of the waveform with its RMS value and its rectified mean." />
+        }
+    </div>
+}
+
+@code {
+    private readonly WaveformInput waveform = new(WaveformShape.HalfWaveRectified);
+    private string peakText = "325";
+    private bool acCoupled;
+    private string AcCoupledChoice { get => ToChoice(acCoupled); set => acCoupled = value == "true"; }
+
+    private List<ResultRow> valueRows = [];
+    private List<ResultRow> factorRows = [];
+    private List<ResultRow> meterRows = [];
+    private LinearChartScale? waveScale;
+    private List<ChartCurve> waveCurves = [];
+    private List<ChartLevel> waveLevels = [];
+
+    protected override void ClearResults()
+    {
+        valueRows = [];
+        factorRows = [];
+        meterRows = [];
+        waveScale = null;
+        waveCurves = [];
+        waveLevels = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!waveform.TryRead(out Waveform? shape, out errorMessage)
+            || !InputReader.TryReadPositive(peakText, "peak Û", out double peak, out errorMessage))
+        {
+            return;
+        }
+
+        double rms = peak * shape!.RmsFactor;
+        double rectifiedMean = peak * shape.RectifiedMeanFactor;
+
+        if (!CheckFinite(rms, peak * shape.PeakToPeakFactor))
+        {
+            return;
+        }
+
+        valueRows =
+        [
+            ResultRow.WithPrefix(rms, "V", "U (RMS)", mark: RowMark.Result),
+            ResultRow.WithPrefix(rectifiedMean, "V", "|u|‾"),
+            ResultRow.WithPrefix(peak * shape.MeanFactor, "V", "ū (DC)"),
+            ResultRow.WithPrefix(peak * shape.AcRmsFactor, "V", "U~ (AC part)"),
+            ResultRow.WithPrefix(peak * shape.PeakToPeakFactor, "V", "U_pp"),
+        ];
+
+        factorRows =
+        [
+            ResultRow.Linear(shape.FormFactor, "", "Form factor F", mark: RowMark.Result),
+            ResultRow.Linear(shape.CrestFactor, "", "Crest factor C"),
+        ];
+
+        // With AC coupling, a capacitor removes ū before the meter, so both meters see only u − ū.
+        string coupling = acCoupled ? "AC coupled" : "DC coupled";
+        double meterRectifiedMean = acCoupled ? shape.AcRectifiedMeanFactor : shape.RectifiedMeanFactor;
+        double meterRms = acCoupled ? shape.AcRmsFactor : shape.RmsFactor;
+
+        meterRows =
+        [
+            ResultRow.WithPrefix(peak * Waveform.SineFormFactor * meterRectifiedMean, "V", $"Average-responding, {coupling}"),
+            ResultRow.WithPrefix(peak * meterRms, "V", $"True RMS, {coupling}"),
+            MeterErrorRow(meterRectifiedMean, meterRms),
+        ];
+
+        if (!TryDraw(() => DrawWave(shape, peak, rms, rectifiedMean)))
+        {
+            waveScale = null;
+        }
+    }
+
+    /// <summary>
+    /// The reading of an average-responding meter over the true RMS value, from the factors alone, so the peak
+    /// does not matter. For a sine and |sin| on DC coupling, the error is exactly zero. Rounding noise below 1e-9 is
+    /// shown as 0. A pulse with D = 100 % has no AC part, so on AC coupling both meters read 0 and there is no error.
+    /// </summary>
+    private static ResultRow MeterErrorRow(double rectifiedMean, double rms)
+    {
+        const string label = "Average-responding error";
+
+        if (rms < 1e-12)
+        {
+            return ResultRow.Text("no AC part", label);
+        }
+
+        double error = Waveform.SineFormFactor * rectifiedMean / rms - 1;
+        return ResultRow.Linear(Math.Abs(error) < 1e-9 ? 0 : error * 100, "%", label);
+    }
+
+    private void DrawWave(Waveform shape, double peak, double rms, double rectifiedMean)
+    {
+        const int pointCount = 400;
+        var points = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double fraction = (double)index / pointCount;
+            points.Add(new ChartPoint(fraction, peak * shape.ValueAt(index == pointCount ? 1 - 1e-9 : fraction)));
+        }
+
+        waveCurves = [new ChartCurve("u(t)", points)];
+        var xAxis = new LinearAxis(0, 1, "T", usesPrefix: false);
+        var yAxis = new LinearAxis(Math.Min(points.Min(point => point.Y), 0), Math.Max(points.Max(point => point.Y), rms), "V");
+        waveScale = new LinearChartScale(xAxis, yAxis);
+        waveLevels = [new ChartLevel(rms, "U"), new ChartLevel(rectifiedMean, "|u|‾")];
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues
+        {
+            ["peak"] = peakText,
+            ["acCoupled"] = ShareValues.FromBool(acCoupled),
+        };
+        waveform.Save(values);
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        waveform.Load(values);
+        peakText = values.Get("peak", peakText);
+        acCoupled = values.GetBool("acCoupled", acCoupled);
+    }
+}

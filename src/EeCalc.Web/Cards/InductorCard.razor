@@ -1,0 +1,445 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    Every shape gives L = L₁·N², with the inductance L₁ of one turn, so the turns for a wanted L are N = √(L/L₁).
+    The air coil uses Wheeler's formula (accurate to about 1 % for l &gt; 0.4·D), and the closed core has no gap and a linear µ<sub>r</sub>.
+    The straight wire assumes uniform current. At high frequencies the skin effect lowers L slightly, because −3/4 becomes −1.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Shape
+        <select @bind="shape" @bind:after="Calculate">
+            <option value="@CoilShape.AirCoil">Air coil</option>
+            <option value="@CoilShape.Toroid">Toroid</option>
+            <option value="@CoilShape.ClosedCore">Closed core</option>
+            <option value="@CoilShape.InductanceFactor">Core with inductance factor</option>
+            <option value="@CoilShape.StraightWire">Straight wire</option>
+        </select>
+    </label>
+    @if (shape != CoilShape.StraightWire)
+    {
+        <label class="wide">
+            Given
+            <select @bind="FromTurnsChoice" @bind:after="Calculate">
+                <option value="true">Turns N</option>
+                <option value="false">Inductance L</option>
+            </select>
+        </label>
+    }
+</div>
+
+@* Each shape has its own size fields, so switching the shape never turns a coil diameter into a wire length. *@
+<div class="input-row">
+    @switch (shape)
+    {
+        case CoilShape.AirCoil:
+            <span class="value-unit">
+                <label>
+                    Mean Ø D (wire center)
+                    <input inputmode="decimal" @bind="airDiameterText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="airDiameterUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Length l
+                    <input inputmode="decimal" @bind="airLengthText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="airLengthUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        case CoilShape.Toroid:
+            <label>
+                Cross-section
+                <select @bind="toroidSection" @bind:after="Calculate">
+                    <option value="@ToroidSection.Rectangular">Rectangular</option>
+                    <option value="@ToroidSection.Round">Round</option>
+                </select>
+            </label>
+            <label>
+                Inner Ø
+                <input inputmode="decimal" @bind="toroidInnerText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <label>
+                Outer Ø
+                <input inputmode="decimal" @bind="toroidOuterText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            @if (toroidSection == ToroidSection.Rectangular)
+            {
+                <label>
+                    Height h
+                    <input inputmode="decimal" @bind="toroidHeightText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+            }
+            <UnitSelect Units="UnitOption.Length" @bind-Value="toroidUnit" @bind-Value:after="Calculate" Label="Core sizes" />
+            <label>
+                <SubscriptText Text="Core permeability µ_r" />
+                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case CoilShape.ClosedCore:
+            <label>
+                Cross-section A (mm²)
+                <input inputmode="decimal" @bind="coreAreaText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <span class="value-unit">
+                <label>
+                    <SubscriptText Text="Path length l_m" />
+                    <input inputmode="decimal" @bind="corePathText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="corePathUnit" @bind-Value:after="Calculate" />
+            </span>
+            <label>
+                <SubscriptText Text="Core permeability µ_r" />
+                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        case CoilShape.InductanceFactor:
+            <span class="value-unit">
+                <label>
+                    <SubscriptText Text="Inductance factor A_L" />
+                    <input inputmode="decimal" @bind="factorText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Inductance" @bind-Value="factorUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        default:
+            <span class="value-unit">
+                <label>
+                    Length l
+                    <input inputmode="decimal" @bind="wireLengthText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="wireLengthUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Wire Ø d
+                    <input inputmode="decimal" @bind="wireDiameterText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="wireDiameterUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+    }
+</div>
+
+<div class="input-row">
+    @if (shape != CoilShape.StraightWire)
+    {
+        @if (fromTurns)
+        {
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+        }
+        else
+        {
+            <span class="value-unit">
+                <label>
+                    Wanted inductance L
+                    <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+            </span>
+        }
+    }
+    <span class="value-unit">
+        <label>
+            Current I for energy (optional)
+            <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Inductor" Rows="rows" />
+        </div>
+        <p class="formula"><SubscriptText Text="@Formula" /></p>
+    </div>
+}
+
+@code {
+    private enum CoilShape
+    {
+        AirCoil,
+        Toroid,
+        ClosedCore,
+        InductanceFactor,
+        StraightWire,
+    }
+
+    private enum ToroidSection
+    {
+        Rectangular,
+        Round,
+    }
+
+    private CoilShape shape = CoilShape.AirCoil;
+    private ToroidSection toroidSection = ToroidSection.Rectangular;
+    private bool fromTurns = true;
+    private string FromTurnsChoice { get => ToChoice(fromTurns); set => fromTurns = value == "true"; }
+    private string airDiameterText = "20";
+    private string airDiameterUnit = "mm";
+    private string airLengthText = "40";
+    private string airLengthUnit = "mm";
+    private string toroidInnerText = "20";
+    private string toroidOuterText = "40";
+    private string toroidHeightText = "10";
+    private string toroidUnit = "mm";
+    private string coreAreaText = "20";
+    private string corePathText = "40";
+    private string corePathUnit = "mm";
+    private string factorText = "20";
+    private string factorUnit = "nH";
+    private string wireLengthText = "1";
+    private string wireLengthUnit = "m";
+    private string wireDiameterText = "1";
+    private string wireDiameterUnit = "mm";
+    private string permeabilityText = "2000";
+    private string turnsText = "50";
+    private string inductanceText = "100";
+    private string inductanceUnit = "µH";
+    private string currentText = "";
+    private string currentUnit = "A";
+
+    private List<ResultRow> rows = [];
+
+    /// <summary>
+    /// The A_L value of a core is the inductance of one turn. So for that shape the row of L₁ only repeats the input.
+    /// </summary>
+    private RowMark SingleTurnMark => shape == CoilShape.InductanceFactor ? RowMark.Input : RowMark.None;
+
+    private string Formula => shape switch
+    {
+        CoilShape.AirCoil => "L = µ₀·π·r²·N² / (l + 0.9·r), r = D/2 (Wheeler)",
+        CoilShape.Toroid when toroidSection == ToroidSection.Round => "L = µ₀·µ_r·N²·(R − √(R² − a²)), R = (r_a + r_i)/2, a = (r_a − r_i)/2",
+        CoilShape.Toroid => "L = µ₀·µ_r·N²·h·ln(r_a/r_i) / (2π)",
+        CoilShape.ClosedCore => "L = µ₀·µ_r·N²·A / l_m",
+        CoilShape.InductanceFactor => "L = A_L·N²",
+        _ => "L = µ₀·l/(2π) · (ln(2l/r) − 3/4) (Rosa)",
+    };
+
+    protected override void ClearResults()
+    {
+        rows = [];
+    }
+
+    protected override void Compute()
+    {
+        double? perTurnSquared = ReadPerTurnSquared();
+
+        if (perTurnSquared is not double singleTurn)
+        {
+            return;
+        }
+
+        double inductance;
+
+        if (shape == CoilShape.StraightWire)
+        {
+            inductance = singleTurn;
+            rows.Add(ResultRow.WithPrefix(inductance, "H", "L", mark: RowMark.Result));
+        }
+        else if (fromTurns)
+        {
+            if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage))
+            {
+                return;
+            }
+
+            inductance = singleTurn * turns * turns;
+            rows.Add(ResultRow.WithPrefix(inductance, "H", "L", mark: RowMark.Result));
+            rows.Add(ResultRow.WithPrefix(singleTurn, "H", "L₁ per turn²", mark: SingleTurnMark));
+        }
+        else
+        {
+            if (!InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "wanted inductance", out double wanted, out errorMessage))
+            {
+                return;
+            }
+
+            double exactTurns = InductorGeometry.ExactTurnsFor(wanted, singleTurn);
+            double roundedTurns = Math.Max(Math.Round(exactTurns), 1);
+            inductance = singleTurn * roundedTurns * roundedTurns;
+
+            rows.Add(ResultRow.Linear(exactTurns, "", "N exact"));
+            rows.Add(ResultRow.Linear(roundedTurns, "", "N whole", mark: RowMark.Result));
+            rows.Add(ResultRow.WithPrefix(inductance, "H", "L with N whole"));
+            rows.Add(ResultRow.WithPrefix(singleTurn, "H", "L₁ per turn²", mark: SingleTurnMark));
+
+            if (Math.Abs(inductance / wanted - 1) > 0.05)
+            {
+                AddWarning($"With whole turns, L deviates by {NumberFormatting.Format((inductance / wanted - 1) * 100, Scale.Linear)} % from the wanted value.");
+            }
+        }
+
+        if (!CheckFinite(inductance))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadOptionalPositive(currentText, currentUnit, UnitOption.Current, "current", out double? currentAmpere, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the stored energy"));
+        }
+        else if (currentAmpere is double ampere)
+        {
+            rows.Add(ResultRow.WithPrefix(0.5 * inductance * ampere * ampere, "J", "W = ½·L·I²"));
+        }
+    }
+
+    /// <summary>
+    /// Reads the shape and returns the inductance of one turn, L₁, or null if an input is not valid.
+    /// For the straight wire, it returns the inductance of the wire itself.
+    /// </summary>
+    private double? ReadPerTurnSquared()
+    {
+        switch (shape)
+        {
+            case CoilShape.AirCoil:
+            {
+                if (!InputReader.TryReadPositive(airDiameterText, airDiameterUnit, UnitOption.Length, "coil diameter", out double diameter, out errorMessage)
+                    || !InputReader.TryReadPositive(airLengthText, airLengthUnit, UnitOption.Length, "winding length", out double length, out errorMessage))
+                {
+                    return null;
+                }
+
+                if (length < 0.4 * diameter)
+                {
+                    AddWarning("Wheeler's formula is accurate to about 1 % only for coils longer than 0.4·D.");
+                }
+
+                return InductorGeometry.AirCoilPerTurnSquared(diameter, length);
+            }
+
+            case CoilShape.Toroid:
+            {
+                bool isRound = toroidSection == ToroidSection.Round;
+                double height = 0;
+
+                // A round cross-section is the circle between the inner and the outer diameter, so it needs no height.
+                if (!InputReader.TryReadPositive(toroidInnerText, toroidUnit, UnitOption.Length, "inner diameter", out double inner, out errorMessage)
+                    || !InputReader.TryReadPositive(toroidOuterText, toroidUnit, UnitOption.Length, "outer diameter", out double outer, out errorMessage)
+                    || (!isRound && !InputReader.TryReadPositive(toroidHeightText, toroidUnit, UnitOption.Length, "height", out height, out errorMessage))
+                    || !InputReader.TryReadPositive(permeabilityText, "relative permeability µr", out double permeability, out errorMessage))
+                {
+                    return null;
+                }
+
+                if (outer <= inner)
+                {
+                    errorMessage = "The outer diameter must be larger than the inner diameter.";
+                    return null;
+                }
+
+                return isRound
+                    ? InductorGeometry.RoundToroidPerTurnSquared(inner / 2, outer / 2, permeability)
+                    : InductorGeometry.ToroidPerTurnSquared(inner / 2, outer / 2, height, permeability);
+            }
+
+            case CoilShape.ClosedCore:
+            {
+                if (!InputReader.TryReadPositive(coreAreaText, "mm²", UnitOption.Area, "cross-section", out double area, out errorMessage)
+                    || !InputReader.TryReadPositive(corePathText, corePathUnit, UnitOption.Length, "magnetic path length", out double path, out errorMessage)
+                    || !InputReader.TryReadPositive(permeabilityText, "relative permeability µr", out double permeability, out errorMessage))
+                {
+                    return null;
+                }
+
+                return InductorGeometry.ClosedCorePerTurnSquared(area, path, permeability);
+            }
+
+            case CoilShape.InductanceFactor:
+            {
+                return InputReader.TryReadPositive(factorText, factorUnit, UnitOption.Inductance, "inductance factor", out double factor, out errorMessage)
+                    ? InductorGeometry.FromInductanceFactor(factor)
+                    : null;
+            }
+
+            default:
+            {
+                if (!InputReader.TryReadPositive(wireLengthText, wireLengthUnit, UnitOption.Length, "wire length", out double length, out errorMessage)
+                    || !InputReader.TryReadPositive(wireDiameterText, wireDiameterUnit, UnitOption.Length, "wire diameter", out double diameter, out errorMessage))
+                {
+                    return null;
+                }
+
+                // The formula needs ln(2l/r) > 3/4, and it is only good for a wire much longer than thick.
+                if (length < 10 * diameter)
+                {
+                    errorMessage = "The wire must be at least ten times longer than its diameter.";
+                    return null;
+                }
+
+                return InductorGeometry.StraightWire(length, diameter);
+            }
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["shape"] = shape.ToString(),
+        ["fromTurns"] = ShareValues.FromBool(fromTurns),
+        ["airDiameter"] = airDiameterText,
+        ["airDiameterUnit"] = airDiameterUnit,
+        ["airLength"] = airLengthText,
+        ["airLengthUnit"] = airLengthUnit,
+        ["toroidCrossSection"] = toroidSection.ToString(),
+        ["toroidInner"] = toroidInnerText,
+        ["toroidOuter"] = toroidOuterText,
+        ["toroidHeight"] = toroidHeightText,
+        ["toroidUnit"] = toroidUnit,
+        ["coreArea"] = coreAreaText,
+        ["corePath"] = corePathText,
+        ["corePathUnit"] = corePathUnit,
+        ["inductanceFactor"] = factorText,
+        ["inductanceFactorUnit"] = factorUnit,
+        ["wireLength"] = wireLengthText,
+        ["wireLengthUnit"] = wireLengthUnit,
+        ["wireDiameter"] = wireDiameterText,
+        ["wireDiameterUnit"] = wireDiameterUnit,
+        ["permeability"] = permeabilityText,
+        ["turns"] = turnsText,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        shape = values.GetEnum("shape", shape);
+        fromTurns = values.GetBool("fromTurns", fromTurns);
+        airDiameterText = values.Get("airDiameter", airDiameterText);
+        airDiameterUnit = values.GetUnit("airDiameterUnit", airDiameterUnit, UnitOption.Length);
+        airLengthText = values.Get("airLength", airLengthText);
+        airLengthUnit = values.GetUnit("airLengthUnit", airLengthUnit, UnitOption.Length);
+        toroidSection = values.GetEnum("toroidCrossSection", toroidSection);
+        toroidInnerText = values.Get("toroidInner", toroidInnerText);
+        toroidOuterText = values.Get("toroidOuter", toroidOuterText);
+        toroidHeightText = values.Get("toroidHeight", toroidHeightText);
+        toroidUnit = values.GetUnit("toroidUnit", toroidUnit, UnitOption.Length);
+        coreAreaText = values.Get("coreArea", coreAreaText);
+        corePathText = values.Get("corePath", corePathText);
+        corePathUnit = values.GetUnit("corePathUnit", corePathUnit, UnitOption.Length);
+        factorText = values.Get("inductanceFactor", factorText);
+        factorUnit = values.GetUnit("inductanceFactorUnit", factorUnit, UnitOption.Inductance);
+        wireLengthText = values.Get("wireLength", wireLengthText);
+        wireLengthUnit = values.GetUnit("wireLengthUnit", wireLengthUnit, UnitOption.Length);
+        wireDiameterText = values.Get("wireDiameter", wireDiameterText);
+        wireDiameterUnit = values.GetUnit("wireDiameterUnit", wireDiameterUnit, UnitOption.Length);
+        permeabilityText = values.Get("permeability", permeabilityText);
+        turnsText = values.Get("turns", turnsText);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+    }
+}

@@ -1,0 +1,180 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card converts the American Wire Gauge of a solid round wire to its diameter and cross-section and back
+    (ASTM B258): d = 0.127 mm · 92^((36 − n)/39). A stranded wire of the same gauge has about the same cross-section
+    but a larger outer diameter. The resistance per length applies at 20 °C to a solid wire, and a stranded wire has
+    a few percent more because its strands are twisted. Cables above 4/0 AWG are given in kcmil.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Given
+        <select @bind="FromGaugeChoice" @bind:after="Calculate">
+            <option value="true">AWG</option>
+            <option value="false">Cross-section</option>
+        </select>
+    </label>
+    @if (fromGauge)
+    {
+        <label>
+            Wire gauge n (AWG)
+            <input list="wire-gauges" @bind="gaugeText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            Cross-section A (mm²)
+            <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    <label>
+        Material
+        <select @bind="materialName" @bind:after="Calculate">
+            <option value="Copper">Copper</option>
+            <option value="Aluminium">Aluminium</option>
+        </select>
+    </label>
+</div>
+
+<datalist id="wire-gauges">
+    @foreach (string name in CommonGauges)
+    {
+        <option value="@name"></option>
+    }
+</datalist>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Wire" Rows="wireRows" />
+            @if (gaugeRows.Count > 0)
+            {
+                <ResultGroup Title="Gauges" Rows="gaugeRows" />
+            }
+        </div>
+        <p class="formula">d = 0.127 mm · 92^((36 − n)/39), A = π·d²/4, R' = ρ₂₀ / A, 1 mil = 0.0254 mm, 1 kcmil = 0.5067 mm²</p>
+    </div>
+}
+
+@code {
+    private static readonly string[] CommonGauges = ["4/0", "3/0", "2/0", "1/0", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24", "26", "28", "30"];
+
+    /// <summary>
+    /// 1 kcmil is 1000 circular mils, and 1 circular mil is the area of a circle with 1 mil (0.0254 mm) diameter.
+    /// </summary>
+    private const double KcmilSquareMillimeter = Math.PI / 4 * MilMillimeter * MilMillimeter * 1000;
+
+    /// <summary>
+    /// 1 mil is a thousandth of an inch.
+    /// </summary>
+    private const double MilMillimeter = 0.0254;
+
+    private bool fromGauge = true;
+    private string FromGaugeChoice { get => ToChoice(fromGauge); set => fromGauge = value == "true"; }
+    private string gaugeText = "10";
+    private string areaText = "2.5";
+    private string materialName = "Copper";
+
+    private List<ResultRow> wireRows = [];
+    private List<ResultRow> gaugeRows = [];
+
+    private ConductorMaterial Material => materialName == "Aluminium" ? ConductorMaterial.Aluminium : ConductorMaterial.Copper;
+
+    protected override void ClearResults()
+    {
+        wireRows = [];
+        gaugeRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (fromGauge)
+        {
+            if (!WireGauge.TryParse(gaugeText, out int gauge))
+            {
+                errorMessage = "The gauge must be a whole number from 1 to 40, or 1/0 to 4/0 (also written 0 to 0000).";
+                return;
+            }
+
+            double diameter = WireGauge.DiameterMillimeter(gauge);
+            double gaugeArea = WireGauge.CrossSectionSquareMillimeter(gauge);
+
+            wireRows =
+            [
+                ResultRow.Linear(gaugeArea, "mm²", "A", mark: RowMark.Result),
+                ResultRow.Linear(diameter, "mm", "d"),
+                ResultRow.Linear(diameter / 25.4, "in", "d in inch"),
+                // US tables and data sheets give the diameter in mil (0.001 in), as ASTM B258 does.
+                ResultRow.Linear(diameter / MilMillimeter, "mil", "d in mil"),
+                ResultRow.Linear(gaugeArea / KcmilSquareMillimeter, "kcmil", "A in kcmil"),
+                ResultRow.Linear(Material.ResistivityOhmSquareMillimeterPerMeter / gaugeArea * 1000, "Ω/km", "R' at 20 °C"),
+            ];
+            return;
+        }
+
+        if (!InputReader.TryReadPositive(areaText, "cross-section", out double area, out errorMessage))
+        {
+            return;
+        }
+
+        int nearest = WireGauge.Nearest(area);
+        double nearestArea = WireGauge.CrossSectionSquareMillimeter(nearest);
+
+        if (!CheckFinite(nearestArea / area))
+        {
+            return;
+        }
+
+        wireRows =
+        [
+            ResultRow.Linear(2 * Math.Sqrt(area / Math.PI), "mm", "d solid"),
+            ResultRow.Linear(2 * Math.Sqrt(area / Math.PI) / MilMillimeter, "mil", "d solid in mil"),
+            ResultRow.Linear(area / KcmilSquareMillimeter, "kcmil", "A in kcmil"),
+            ResultRow.Linear(Material.ResistivityOhmSquareMillimeterPerMeter / area * 1000, "Ω/km", "R' at 20 °C"),
+        ];
+
+        gaugeRows =
+        [
+            ResultRow.Text($"{WireGauge.Name(nearest)} AWG", "Nearest gauge", mark: RowMark.Result),
+            ResultRow.Linear(nearestArea, "mm²", "A nearest"),
+            ResultRow.Linear((nearestArea / area - 1) * 100, "%", "Deviation"),
+        ];
+
+        if (WireGauge.AtLeast(area) is int atLeast)
+        {
+            gaugeRows.Add(ResultRow.Text($"{WireGauge.Name(atLeast)} AWG", "Gauge with at least A"));
+            gaugeRows.Add(ResultRow.Linear(WireGauge.CrossSectionSquareMillimeter(atLeast), "mm²", "A at least"));
+        }
+        else
+        {
+            AddWarning("The cross-section is larger than 4/0 AWG (107.2 mm²). Cables of this size are given in kcmil.");
+        }
+
+        if (area < WireGauge.CrossSectionSquareMillimeter(WireGauge.Smallest))
+        {
+            AddWarning("The cross-section is smaller than 40 AWG (0.0050 mm²), the thinnest gauge of the table. "
+                + "So the nearest gauge shown is 40 AWG.");
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["fromAwg"] = ShareValues.FromBool(fromGauge),
+        ["awg"] = gaugeText,
+        ["crossSection"] = areaText,
+        ["material"] = materialName,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        fromGauge = values.GetBool("fromAwg", fromGauge);
+        gaugeText = values.Get("awg", gaugeText);
+        areaText = values.Get("crossSection", areaText);
+        materialName = values.GetOneOf("material", materialName, ["Copper", "Aluminium"]);
+    }
+}

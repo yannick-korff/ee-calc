@@ -1,0 +1,314 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the voltage drop of a cable after IEC 60364-5-52 Annex G (DIN VDE 0100-520) in % of the nominal voltage,
+    for three-phase between the lines. At full load the conductor temperature θ is 70 °C for PVC and 90 °C for XLPE insulation,
+    and λ is about 0.08 mΩ/m for multi-core cables. The current-carrying capacity and the disconnection are not checked.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        System
+        <select @bind="system" @bind:after="Calculate">
+            <option value="@SupplySystem.DirectCurrent">DC</option>
+            <option value="@SupplySystem.SinglePhase">Single-phase</option>
+            <option value="@SupplySystem.ThreePhase">Three-phase</option>
+        </select>
+    </label>
+    <label>
+        <SubscriptText Text="Nominal voltage U_n (V)" />
+        <input inputmode="decimal" list="mains-voltages" @bind="nominalText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Power factor cos φ
+        <input inputmode="decimal" disabled="@(system == SupplySystem.DirectCurrent)" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Load given as
+        <select @bind="ByPowerChoice" @bind:after="Calculate">
+            <option value="false">Current I</option>
+            <option value="true">Power P</option>
+        </select>
+    </label>
+    @if (byPower)
+    {
+        <span class="value-unit">
+            <label>
+                Power P
+                <input inputmode="decimal" @bind="powerText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Power" @bind-Value="powerUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Current I
+                <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Length l (one way)
+            <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.CableLength" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+    </span>
+    <label>
+        Cross-section A (mm²)
+        <input inputmode="decimal" list="cross-sections" @bind="crossSectionText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Material
+        <select @bind="materialName" @bind:after="Calculate">
+            <option value="Copper">Copper</option>
+            <option value="Aluminium">Aluminium</option>
+        </select>
+    </label>
+    <label>
+        Resistivity ρ
+        <select @bind="AnnexGChoice" @bind:after="Calculate">
+            <option value="false">At θ</option>
+            <option value="true">Annex G (1.25·ρ₂₀)</option>
+        </select>
+    </label>
+    <label>
+        Conductor temperature θ (°C)
+        <input inputmode="decimal" disabled="@annexG" @bind="temperatureText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Reactance per length λ (mΩ/m)
+        <input inputmode="decimal" disabled="@(system == SupplySystem.DirectCurrent)" @bind="reactanceText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Drop limit Δu (%)
+        <input inputmode="decimal" list="drop-limits" @bind="limitText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+@* The recommended limits of IEC 60364-5-52, Annex G: lighting and other uses, behind a public or a private supply. *@
+<datalist id="drop-limits">
+    <option value="3">Lighting, public supply</option>
+    <option value="5">Other uses, public supply</option>
+    <option value="6">Lighting, private supply</option>
+    <option value="8">Other uses, private supply</option>
+</datalist>
+
+<datalist id="cross-sections">
+    @foreach (double crossSection in VoltageDrop.StandardCrossSections)
+    {
+        <option value="@NumberFormatting.FormatInput(crossSection)"></option>
+    }
+</datalist>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Drop" Rows="dropRows" />
+            <ResultGroup Title="@($"For {NumberFormatting.FormatInput(limitPercent)} %")" Rows="limitRows" />
+        </div>
+        <p class="formula">@Formula</p>
+    </div>
+}
+
+@code {
+    private SupplySystem system = SupplySystem.ThreePhase;
+    private string nominalText = "400";
+    private string powerFactorText = "0.9";
+    private bool byPower;
+    private string ByPowerChoice { get => ToChoice(byPower); set => byPower = value == "true"; }
+
+    // The current and the power keep their own fields, so switching the load kind never turns 32 A into 32 kW.
+    private string currentText = "32";
+    private string currentUnit = "A";
+    private string powerText = "20";
+    private string powerUnit = "kW";
+    private string lengthText = "50";
+    private string lengthUnit = "m";
+    private string crossSectionText = "6";
+    private string materialName = "Copper";
+
+    /// <summary>
+    /// Annex G takes a fixed ρ instead of the one at θ, so the temperature field is not used.
+    /// </summary>
+    private bool annexG;
+    private string AnnexGChoice { get => ToChoice(annexG); set => annexG = value == "true"; }
+    private string temperatureText = "70";
+    private string reactanceText = "0.08";
+    private string limitText = "3";
+
+    private double limitPercent = 3;
+    private List<ResultRow> dropRows = [];
+    private List<ResultRow> limitRows = [];
+
+    private ConductorMaterial Material => materialName == "Aluminium" ? ConductorMaterial.Aluminium : ConductorMaterial.Copper;
+
+    private string Formula => system switch
+    {
+        SupplySystem.DirectCurrent => "ΔU = 2·I·ρ·l / A",
+        SupplySystem.SinglePhase => "ΔU = 2·I·l·(ρ/A·cos φ + λ·sin φ)",
+        _ => "ΔU = √3·I·l·(ρ/A·cos φ + λ·sin φ), between the lines",
+    } + (annexG ? ", ρ = 1.25·ρ₂₀ (0.0225 Ω·mm²/m Cu, 0.036 Ω·mm²/m Al)" : ", ρ = ρ₂₀·(1 + α₂₀·(θ − 20 °C))");
+
+    protected override void ClearResults()
+    {
+        dropRows = [];
+        limitRows = [];
+    }
+
+    protected override void Compute()
+    {
+        double powerFactor = 1;
+        double load = 0;
+        double temperatureCelsius = ConductorMaterial.ReferenceCelsius;
+
+        if (!InputReader.TryReadPositive(nominalText, "nominal voltage", out double nominalVolt, out errorMessage)
+            || (system != SupplySystem.DirectCurrent && !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out powerFactor, out errorMessage))
+            || (byPower && !InputReader.TryReadPositive(powerText, powerUnit, UnitOption.Power, "power", out load, out errorMessage))
+            || (!byPower && !InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "current", out load, out errorMessage))
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.CableLength, "length", out double lengthMeter, out errorMessage)
+            || !InputReader.TryReadPositive(crossSectionText, "cross-section", out double crossSection, out errorMessage)
+            || (!annexG && !InputReader.TryReadNumber(temperatureText, "conductor temperature", out temperatureCelsius, out errorMessage))
+            || !InputReader.TryReadPercent(limitText, "voltage drop limit", out limitPercent, out errorMessage))
+        {
+            return;
+        }
+
+        double reactanceMilliohmPerMeter = 0;
+
+        if (system != SupplySystem.DirectCurrent
+            && !InputReader.TryReadNotNegative(reactanceText, "reactance per length λ", out reactanceMilliohmPerMeter, out errorMessage))
+        {
+            return;
+        }
+
+        errorMessage = annexG ? null : ConductorTemperatureWarning.ErrorFor(Material, temperatureCelsius, "conductor temperature");
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
+
+        double resistivity = annexG ? VoltageDrop.AnnexGResistivity(Material) : Material.ResistivityAt(temperatureCelsius);
+        double currentAmpere = byPower ? VoltageDrop.CurrentForPower(system, load, nominalVolt, powerFactor) : load;
+        var drop = new VoltageDrop(
+            system, nominalVolt, currentAmpere, powerFactor, lengthMeter, crossSection,
+            resistivity, reactanceMilliohmPerMeter * 1e-3);
+
+        double activePowerWatt = byPower ? load : PowerOf(nominalVolt, currentAmpere, powerFactor);
+
+        if (!CheckFinite(drop.DropVolt, drop.LossWatt, activePowerWatt))
+        {
+            return;
+        }
+
+        dropRows =
+        [
+            ResultRow.WithPrefix(drop.DropVolt, "V", "ΔU"),
+            ResultRow.Linear(drop.DropPercent, "%", "Δu", mark: RowMark.Result),
+            ResultRow.WithPrefix(drop.LoadVolt, "V", "U at the load"),
+            ResultRow.Linear(resistivity, "Ω·mm²/m", "ρ"),
+            ResultRow.WithPrefix(drop.ConductorOhm, "Ω", "R per conductor"),
+            ResultRow.WithPrefix(drop.LossWatt, "W", "Loss"),
+            ResultRow.Linear(drop.LossWatt / activePowerWatt * 100, "%", "Loss / P"),
+        ];
+
+        if (byPower)
+        {
+            dropRows.Insert(0, ResultRow.WithPrefix(currentAmpere, "A", "I"));
+        }
+
+        double? smallest = drop.SmallestCrossSectionFor(limitPercent);
+        limitRows =
+        [
+            smallest is double size
+                ? ResultRow.Linear(size, "mm²", "Smallest A", mark: RowMark.Result)
+                : ResultRow.Text("over 630 mm²", "Smallest A", mark: RowMark.Result),
+            ResultRow.WithPrefix(drop.LongestLengthMeterFor(limitPercent), "m", "Longest l with this A", mayBeInfinite: true),
+        ];
+
+        if (drop.DropPercent > limitPercent)
+        {
+            AddWarning($"The drop exceeds the limit of {NumberFormatting.FormatInput(limitPercent)} %. "
+                + "So the cross-section is too small for this load and length.");
+        }
+
+        if (drop.LoadVolt <= 0)
+        {
+            AddWarning("The drop is larger than the voltage. So the load cannot run like this.");
+        }
+
+        if (!annexG && ConductorTemperatureWarning.For(temperatureCelsius) is string temperatureWarning)
+        {
+            AddWarning(temperatureWarning);
+        }
+    }
+
+    /// <summary>
+    /// The active power that a given current transports, for the share of the loss.
+    /// </summary>
+    private double PowerOf(double nominalVolt, double currentAmpere, double powerFactor) => system switch
+    {
+        SupplySystem.DirectCurrent => nominalVolt * currentAmpere,
+        SupplySystem.SinglePhase => nominalVolt * currentAmpere * powerFactor,
+        _ => Math.Sqrt(3) * nominalVolt * currentAmpere * powerFactor,
+    };
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["system"] = system.ToString(),
+        ["nominalVoltage"] = nominalText,
+        ["powerFactor"] = powerFactorText,
+        ["byPower"] = ShareValues.FromBool(byPower),
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+        ["power"] = powerText,
+        ["powerUnit"] = powerUnit,
+        ["length"] = lengthText,
+        ["lengthUnit"] = lengthUnit,
+        ["crossSection"] = crossSectionText,
+        ["material"] = materialName,
+        ["annexGResistivity"] = ShareValues.FromBool(annexG),
+        ["conductorTemperature"] = temperatureText,
+        ["reactance"] = reactanceText,
+        ["limit"] = limitText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        system = values.GetEnum("system", system);
+        nominalText = values.Get("nominalVoltage", nominalText);
+        powerFactorText = values.Get("powerFactor", powerFactorText);
+        byPower = values.GetBool("byPower", byPower);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        powerText = values.Get("power", powerText);
+        powerUnit = values.GetUnit("powerUnit", powerUnit, UnitOption.Power);
+        lengthText = values.Get("length", lengthText);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.CableLength);
+        crossSectionText = values.Get("crossSection", crossSectionText);
+        materialName = values.GetOneOf("material", materialName, ["Copper", "Aluminium"]);
+        annexG = values.GetBool("annexGResistivity", annexG);
+        temperatureText = values.Get("conductorTemperature", temperatureText);
+        reactanceText = values.Get("reactance", reactanceText);
+        limitText = values.Get("limit", limitText);
+    }
+}

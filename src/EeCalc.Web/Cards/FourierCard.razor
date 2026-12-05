@@ -1,0 +1,228 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the DC part ū, the fundamental at f and the harmonics at n·f of a waveform with the peak Û that
+    starts at t = 0 as drawn. For rectified sines, f is the frequency before the rectifier. The chart adds the harmonics
+    up to the order N and overshoots at jumps by about 9 % of the jump height (Gibbs phenomenon).
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Waveform
+        <select @bind="waveform.Shape" @bind:after="Calculate">
+            @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
+            {
+                <option value="@shape">@name</option>
+            }
+        </select>
+    </label>
+    @if (waveform.HasParameter)
+    {
+        <label>
+            @waveform.ParameterLabel
+            <input inputmode="decimal" @bind="waveform.ParameterText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<div class="input-row">
+    <label>
+        Peak Û (V)
+        <input inputmode="decimal" @bind="peakText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Frequency f (Hz)
+        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Up to order N
+        <input inputmode="numeric" @bind="orderText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        THD up to order H
+        <select @bind="distortionLimit" @bind:after="Calculate">
+            <option value="All">∞ (exact RMS)</option>
+            <option value="40">40 (IEC 61000-2-2)</option>
+            <option value="50">50 (IEEE 519)</option>
+        </select>
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Series" Rows="seriesRows" />
+            <ResultGroup Title="Harmonics (RMS)" Rows="harmonicRows" />
+        </div>
+        <p class="formula">u(t) = ū + Σ (a<sub>n</sub>·cos nωt + b<sub>n</sub>·sin nωt), U<sub>n</sub> = √(a<sub>n</sub>² + b<sub>n</sub>²)/√2, THD = √(U₂² + … + U<sub>H</sub>²) / U₁</p>
+
+        @if (spectrum.Count > 0)
+        {
+            <SpectrumChart Bars="spectrum" Description="@SpectrumDescription" />
+        }
+
+        @if (sumScale is not null)
+        {
+            <LinePlot Scale="sumScale" Curves="sumCurves" Description="The waveform and the sum of its harmonics up to the order N over one period." />
+        }
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Factors below this share of Û are zero in theory. The numeric series gives them as about 1e-17, so they count as 0.
+    /// </summary>
+    private const double NegligibleFactor = 1e-9;
+
+    /// <summary>
+    /// The result list shows at most this many harmonics. The spectrum shows all up to N.
+    /// </summary>
+    private const int ListedHarmonics = 8;
+
+    private readonly WaveformInput waveform = new(WaveformShape.Square);
+    private string peakText = "10";
+    private string frequencyText = "50";
+    private string orderText = "9";
+
+    // "All" counts the harmonics up to infinity from the exact RMS value. 40 and 50 are the limits of the standards.
+    private string distortionLimit = "All";
+
+    private List<ResultRow> seriesRows = [];
+    private List<ResultRow> harmonicRows = [];
+    private List<SpectrumBar> spectrum = [];
+    private LinearChartScale? sumScale;
+    private List<ChartCurve> sumCurves = [];
+    private bool hasFundamental;
+
+    private string SpectrumDescription => hasFundamental
+        ? "Spectrum: amplitude of each order in percent of the fundamental. Order 0 is the DC part."
+        : "Spectrum: amplitude of each order in percent of the peak Û. Order 0 is the DC part.";
+
+    protected override void ClearResults()
+    {
+        seriesRows = [];
+        harmonicRows = [];
+        spectrum = [];
+        sumScale = null;
+        sumCurves = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!waveform.TryRead(out Waveform? shape, out errorMessage)
+            || !InputReader.TryReadPositive(peakText, "peak Û", out double peak, out errorMessage)
+            || !InputReader.TryReadPositive(frequencyText, "frequency f", out double frequency, out errorMessage)
+            || !InputReader.TryReadCount(orderText, "order N", 1, 99, out int highestOrder, out errorMessage))
+        {
+            return;
+        }
+
+        IReadOnlyList<FourierTerm> terms = FourierSeries.Terms(shape!, highestOrder);
+        FourierTerm fundamental = FourierSeries.Term(shape!, 1);
+        int? distortionOrders = int.TryParse(distortionLimit, out int limit) && limit >= 2 ? limit : null;
+        double? distortion = FourierSeries.TotalHarmonicDistortion(shape!, distortionOrders);
+        hasFundamental = distortion is not null;
+
+        if (!CheckFinite(peak * shape!.RmsFactor, frequency * highestOrder))
+        {
+            return;
+        }
+
+        seriesRows =
+        [
+            ResultRow.WithPrefix(peak * WithoutNoise(shape.MeanFactor), "V", "ū (DC)"),
+            ResultRow.WithPrefix(peak * WithoutNoise(fundamental.AmplitudeFactor), "V", "Û₁"),
+            ResultRow.WithPrefix(peak * WithoutNoise(fundamental.RmsFactor), "V", "U₁"),
+            ResultRow.WithPrefix(peak * shape.RmsFactor, "V", "U (RMS)"),
+            distortion is double thd
+                ? ResultRow.Linear(thd < 1e-6 ? 0 : thd * 100, "%", "THD", mark: RowMark.Result)
+                : ResultRow.Text("no fundamental", "THD"),
+        ];
+
+        foreach (FourierTerm term in terms.Skip(1).Where(term => term.AmplitudeFactor > NegligibleFactor).Take(ListedHarmonics))
+        {
+            harmonicRows.Add(ResultRow.WithPrefix(peak * term.RmsFactor, "V", $"U{DigitIndex(term.Order)} at {NumberFormatting.FormatShort(term.Order * frequency, "Hz")}"));
+        }
+
+        if (harmonicRows.Count == 0)
+        {
+            harmonicRows.Add(ResultRow.Text(highestOrder == 1 ? "raise N to see them" : "none up to N", "Harmonics"));
+        }
+
+        double reference = hasFundamental ? fundamental.AmplitudeFactor : 1;
+        spectrum = terms.Where(term => term.AmplitudeFactor > NegligibleFactor)
+            .Select(term => new SpectrumBar(term.Order, term.AmplitudeFactor / reference * 100))
+            .ToList();
+
+        if (Math.Abs(shape.MeanFactor) > NegligibleFactor)
+        {
+            spectrum.Insert(0, new SpectrumBar(0, Math.Abs(shape.MeanFactor) / reference * 100));
+        }
+
+        if (!TryDraw(() => DrawSum(shape, terms, peak)))
+        {
+            sumScale = null;
+        }
+    }
+
+    private static double WithoutNoise(double factor) => Math.Abs(factor) < NegligibleFactor ? 0 : factor;
+
+    private static string DigitIndex(int number) => string.Concat(number.ToString().Select(digit => (char)('₀' + digit - '0')));
+
+    private void DrawSum(Waveform shape, IReadOnlyList<FourierTerm> terms, double peak)
+    {
+        const int pointCount = 400;
+        var wavePoints = new List<ChartPoint>();
+        var sumPoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double fraction = (double)index / pointCount;
+
+            // The last point is the start of the next period, which the waveform reaches only as a limit at a jump.
+            double waveFraction = index == pointCount ? 1 - 1e-9 : fraction;
+            wavePoints.Add(new ChartPoint(fraction, peak * shape.ValueAt(waveFraction)));
+            sumPoints.Add(new ChartPoint(fraction, peak * FourierSeries.PartialSumAt(shape, terms, fraction)));
+        }
+
+        sumCurves =
+        [
+            new ChartCurve("Waveform", wavePoints, CurveStyle.Dashed),
+            new ChartCurve($"Sum up to n = {terms.Count}", sumPoints),
+        ];
+
+        IEnumerable<double> values = wavePoints.Concat(sumPoints).Select(point => point.Y);
+        var xAxis = new LinearAxis(0, 1, "T", usesPrefix: false);
+        var yAxis = new LinearAxis(Math.Min(values.Min(), 0), values.Max(), "V");
+        sumScale = new LinearChartScale(xAxis, yAxis);
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues
+        {
+            ["peak"] = peakText,
+            ["frequency"] = frequencyText,
+            ["highestOrder"] = orderText,
+            ["distortionLimit"] = distortionLimit,
+        };
+        waveform.Save(values);
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        waveform.Load(values);
+        peakText = values.Get("peak", peakText);
+        frequencyText = values.Get("frequency", frequencyText);
+        orderText = values.Get("highestOrder", orderText);
+
+        // Only the options of the select are taken, so a link cannot set a limit like 7 that the select cannot show.
+        string limit = values.Get("distortionLimit", distortionLimit);
+        distortionLimit = limit is "All" or "40" or "50" ? limit : distortionLimit;
+    }
+}

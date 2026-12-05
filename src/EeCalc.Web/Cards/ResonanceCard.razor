@@ -1,0 +1,345 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes f₀, Q and the −3 dB band B = f₀/Q of a resonant circuit with Z₀ = √(L/C).
+    In series Q = Z₀/R with U<sub>L</sub> = U<sub>C</sub> = Q·U at f₀, and in parallel Q = R/Z₀ with I<sub>L</sub> = I<sub>C</sub> = Q·I.
+    For the coil (R + L) ∥ C, f₀ is where Z is real, Q = ω₀·L/R, and the band is approximate below Q = 10.
+    Leave R empty for a lossless parallel circuit.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Circuit
+        <select @bind="topology" @bind:after="Calculate">
+            <option value="@NetworkTopology.Series">Series RLC</option>
+            <option value="@NetworkTopology.Parallel">Parallel RLC</option>
+            <option value="@NetworkTopology.CoilParallelCapacitor">Coil (R + L) ∥ C</option>
+        </select>
+    </label>
+    <label class="wide">
+        Find
+        <select @bind="find" @bind:after="Calculate">
+            <option value="@Unknown.Frequency">f₀ from L and C</option>
+            <option value="@Unknown.Capacitance">C for f₀ and L</option>
+            <option value="@Unknown.Inductance">L for f₀ and C</option>
+        </select>
+    </label>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Resistance R
+            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    @if (find != Unknown.Frequency)
+    {
+        <span class="value-unit">
+            <label>
+                Resonance frequency f₀
+                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Frequency" @bind-Value="frequencyUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    @if (find != Unknown.Inductance)
+    {
+        <span class="value-unit">
+            <label>
+                Inductance L
+                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    @if (find != Unknown.Capacitance)
+    {
+        <span class="value-unit">
+            <label>
+                Capacitance C
+                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Resonance" Rows="resonanceRows" />
+            @if (bandRows.Count > 0)
+            {
+                <ResultGroup Title="Bandwidth" Rows="bandRows" />
+            }
+        </div>
+        <p class="formula">@Formula</p>
+
+        @if (scale is not null)
+        {
+            <FrequencyPlot Scale="scale" ValueUnit="Ω" ValueGridLines="gridLines" Curves="curves" Markers="markers"
+                           Description="Magnitude of the impedance over the frequency, with the resonance and the band edges." />
+        }
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// The quantity the card finds from the other two. The usual task is f₀ from L and C, but a filter or an
+    /// oscillator often starts from f₀ and one part that is already chosen.
+    /// </summary>
+    private enum Unknown
+    {
+        Frequency,
+        Capacitance,
+        Inductance,
+    }
+
+    private NetworkTopology topology = NetworkTopology.Series;
+    private Unknown find = Unknown.Frequency;
+
+    private string Formula => (topology == NetworkTopology.CoilParallelCapacitor, find) switch
+    {
+        (true, Unknown.Capacitance) => "C = L / ((ω₀·L)² + R²), Q = ω₀·L/R, Z at f₀ = L/(R·C), B ≈ f₀/Q",
+        (true, Unknown.Inductance) => "ω₀·L = 1/(2ω₀·C) + √(1/(2ω₀·C)² − R²), Q = ω₀·L/R, Z at f₀ = L/(R·C), B ≈ f₀/Q",
+        (true, _) => "f₀ = 1/(2π)·√(1/(L·C) − R²/L²) (current in phase with U), Q = ω₀·L/R, Z at f₀ = L/(R·C), B ≈ f₀/Q",
+        (false, Unknown.Capacitance) => "C = 1 / (ω₀²·L), B = f₀/Q, f₁,₂ = f₀·(√(1 + 1/(4Q²)) ∓ 1/(2Q))",
+        (false, Unknown.Inductance) => "L = 1 / (ω₀²·C), B = f₀/Q, f₁,₂ = f₀·(√(1 + 1/(4Q²)) ∓ 1/(2Q))",
+        _ => "f₀ = 1 / (2π·√(L·C)), B = f₀/Q, f₁,₂ = f₀·(√(1 + 1/(4Q²)) ∓ 1/(2Q))",
+    };
+
+    private string resistanceText = "10";
+    private string resistanceUnit = "Ω";
+    private string frequencyText = "16";
+    private string frequencyUnit = "kHz";
+    private string inductanceText = "1";
+    private string inductanceUnit = "mH";
+    private string capacitanceText = "100";
+    private string capacitanceUnit = "nF";
+
+    private List<ResultRow> resonanceRows = [];
+    private List<ResultRow> bandRows = [];
+    private FrequencyChartScale? scale;
+    private List<ChartCurve> curves = [];
+    private List<ChartMarker> markers = [];
+    private IReadOnlyList<ChartGridLine> gridLines = [];
+
+    protected override void ClearResults()
+    {
+        resonanceRows = [];
+        bandRows = [];
+        scale = null;
+        curves = [];
+        markers = [];
+    }
+
+    protected override void Compute()
+    {
+        double inductance = 0;
+        double capacitance = 0;
+        double frequency = 0;
+
+        if ((find != Unknown.Frequency
+                && !InputReader.TryReadPositive(frequencyText, frequencyUnit, UnitOption.Frequency, "resonance frequency f₀", out frequency, out errorMessage))
+            || (find != Unknown.Inductance
+                && !InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out inductance, out errorMessage))
+            || (find != Unknown.Capacitance
+                && !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out capacitance, out errorMessage)))
+        {
+            return;
+        }
+
+        double? resistance = null;
+
+        if (!string.IsNullOrWhiteSpace(resistanceText) || topology != NetworkTopology.Parallel)
+        {
+            string? hint = topology == NetworkTopology.Parallel ? "Leave it empty for a lossless circuit." : null;
+
+            if (!InputReader.TryReadNotNegative(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double value, out errorMessage, hint))
+            {
+                return;
+            }
+
+            resistance = value;
+        }
+
+        if (topology == NetworkTopology.Parallel && resistance == 0)
+        {
+            errorMessage = "R = 0 shorts the parallel circuit. Leave R empty for a lossless circuit.";
+            return;
+        }
+
+        if (find == Unknown.Inductance && topology == NetworkTopology.CoilParallelCapacitor
+            && resistance > Resonance.LargestCoilResistanceOhm(capacitance, frequency))
+        {
+            string largest = NumberFormatting.FormatShort(Resonance.LargestCoilResistanceOhm(capacitance, frequency), "Ω");
+            errorMessage = $"No coil resonates at f₀ with this C and R. The coil resistance must be at most 1/(2·ω₀·C) = {largest}.";
+            return;
+        }
+
+        if (find == Unknown.Capacitance)
+        {
+            capacitance = Resonance.CapacitanceFor(topology, resistance, inductance, frequency);
+        }
+        else if (find == Unknown.Inductance)
+        {
+            inductance = Resonance.InductanceFor(topology, resistance, capacitance, frequency);
+        }
+
+        // An extreme f₀ can give a part that underflows to 0 or overflows to ∞.
+        if (!(capacitance > 0 && inductance > 0) || !CheckFinite(capacitance, inductance))
+        {
+            errorMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        double characteristicOhm = Math.Sqrt(inductance / capacitance);
+
+        if (topology == NetworkTopology.CoilParallelCapacitor && !(resistance < characteristicOhm))
+        {
+            errorMessage = $"The coil resistance must be smaller than Z₀ = √(L/C) = {NumberFormatting.FormatShort(characteristicOhm, "Ω")}, or the circuit has no resonance.";
+            return;
+        }
+
+        var resonance = new Resonance(topology, resistance, inductance, capacitance);
+
+        if (!CheckFinite(resonance.ResonanceHz, resonance.CharacteristicOhm))
+        {
+            return;
+        }
+
+        // From f₀ the found part is the answer, and f₀ only repeats the input.
+        resonanceRows =
+        [
+            ResultRow.WithPrefix(resonance.ResonanceHz, "Hz", "f₀", mark: find == Unknown.Frequency ? RowMark.Result : RowMark.Input),
+            ResultRow.WithPrefix(resonance.CharacteristicOhm, "Ω", "Z₀ = √(L/C)"),
+            ResultRow.WithPrefix(resonance.ResonanceImpedanceOhm, "Ω", "Z at f₀", mayBeInfinite: true),
+            ResultRow.Linear(resonance.QualityFactor, "", "Q", mayBeInfinite: true),
+        ];
+
+        if (topology == NetworkTopology.CoilParallelCapacitor)
+        {
+            resonanceRows.Insert(1, ResultRow.WithPrefix(resonance.UndampedHz, "Hz", "f₀ lossless"));
+        }
+
+        if (find == Unknown.Capacitance)
+        {
+            resonanceRows.Insert(0, ResultRow.WithPrefix(capacitance, "F", "C", mark: RowMark.Result));
+            resonanceRows.Insert(1, ResultRow.WithPrefix(StandardValue.Nearest(capacitance, ESeries.E12), "F", "Nearest E12 value"));
+        }
+        else if (find == Unknown.Inductance)
+        {
+            resonanceRows.Insert(0, ResultRow.WithPrefix(inductance, "H", "L", mark: RowMark.Result));
+            resonanceRows.Insert(1, ResultRow.WithPrefix(StandardValue.Nearest(inductance, ESeries.E12), "H", "Nearest E12 value"));
+        }
+
+        if (HasBand(resonance))
+        {
+            bandRows =
+            [
+                ResultRow.WithPrefix(resonance.BandwidthHz, "Hz", "B"),
+                ResultRow.WithPrefix(resonance.LowerCornerHz, "Hz", "f₁"),
+                ResultRow.WithPrefix(resonance.UpperCornerHz, "Hz", "f₂"),
+            ];
+
+            if (topology == NetworkTopology.CoilParallelCapacitor && resonance.QualityFactor < 10)
+            {
+                AddWarning("Q is below 10, so B, f₁ and f₂ of the coil circuit are only rough.");
+            }
+        }
+        else
+        {
+            AddWarning("With Q below 0.64, |Z| of the coil circuit stays above |Z(f₀)|/√2 down to DC, so there is no −3 dB band.");
+        }
+
+        DrawChart(resonance);
+    }
+
+    /// <summary>
+    /// The coil circuit has |Z(0)| = R and |Z(f₀)| = L/(RC) = (1 + Q²)·R, so its lower −3 dB point only exists if
+    /// (1 + Q²)/√2 &gt; 1, that is Q &gt; 0.644. Series and parallel RLC always have both corners.
+    /// </summary>
+    private static bool HasBand(Resonance resonance)
+    {
+        double quality = resonance.QualityFactor;
+        return resonance.Topology != NetworkTopology.CoilParallelCapacitor || 1 + quality * quality > Math.Sqrt(2);
+    }
+
+    /// <summary>
+    /// |Z| over two decades on both sides of f₀, on a log-log grid. The resonance is sharp for a high Q,
+    /// so the curve gets many points and one exactly at f₀.
+    /// </summary>
+    private void DrawChart(Resonance resonance)
+    {
+        double centerDecade = Math.Round(Math.Log10(resonance.ResonanceHz));
+
+        if (Math.Abs(centerDecade) > 290)
+        {
+            return;
+        }
+
+        const int pointsPerDecade = 200;
+        AcNetwork network = resonance.Network;
+        var points = new List<ChartPoint>();
+
+        for (int index = 0; index <= 4 * pointsPerDecade; index++)
+        {
+            double frequency = Math.Pow(10, centerDecade - 2 + (double)index / pointsPerDecade);
+            points.Add(new ChartPoint(frequency, Math.Log10(network.ImpedanceAt(frequency).Magnitude)));
+        }
+
+        points.Add(new ChartPoint(resonance.ResonanceHz, Math.Log10(network.ImpedanceAt(resonance.ResonanceHz).Magnitude)));
+        points.Sort((first, second) => first.X.CompareTo(second.X));
+
+        List<double> decades = points.Select(point => point.Y).Where(double.IsFinite).ToList();
+
+        if (decades.Count == 0)
+        {
+            return;
+        }
+
+        // The axis covers the curve, at least two decades and at most twelve, so an infinite peak or a zero dip is cut off.
+        double top = Math.Ceiling(decades.Max());
+        double bottom = Math.Max(Math.Min(Math.Floor(decades.Min()), top - 2), top - 12);
+
+        scale = new FrequencyChartScale(centerDecade - 2, centerDecade + 2, bottom, top);
+        gridLines = scale.DecadeGridLines("Ω");
+        curves = [new ChartCurve("|Z|", points)];
+        markers = HasBand(resonance)
+            ? [new ChartMarker(resonance.LowerCornerHz, "f₁"), new ChartMarker(resonance.ResonanceHz, "f₀"), new ChartMarker(resonance.UpperCornerHz, "f₂")]
+            : [new ChartMarker(resonance.ResonanceHz, "f₀")];
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["circuit"] = topology.ToString(),
+        ["find"] = find.ToString(),
+        ["resonanceFrequency"] = frequencyText,
+        ["resonanceFrequencyUnit"] = frequencyUnit,
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        topology = values.GetEnum("circuit", topology);
+        find = values.GetEnum("find", find);
+        frequencyText = values.Get("resonanceFrequency", frequencyText);
+        frequencyUnit = values.GetUnit("resonanceFrequencyUnit", frequencyUnit, UnitOption.Frequency);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+    }
+}

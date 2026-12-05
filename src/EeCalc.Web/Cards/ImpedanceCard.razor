@@ -1,0 +1,297 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    The card computes the complex impedance Z = R + jX of R, L and C with X<sub>L</sub> = ωL and X<sub>C</sub> = −1/(ωC).
+    An empty field leaves the part out, as a short circuit in series and as an open circuit in parallel.
+    The series and parallel equivalents have the same Z only at this frequency.
+    The locus shows Z from f/100 to 100·f.
+</p>
+
+<ConventionNote />
+
+<div class="input-row">
+    <label class="wide">
+        Circuit
+        <select @bind="topology" @bind:after="Calculate">
+            <option value="@NetworkTopology.Series">R + L + C in series</option>
+            <option value="@NetworkTopology.Parallel">R ∥ L ∥ C</option>
+            <option value="@NetworkTopology.CoilParallelCapacitor">(R + L) ∥ C</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            Frequency f
+            <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Frequency" @bind-Value="frequencyUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Resistance R
+            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            Inductance L
+            <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            Capacitance C
+            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Voltage U (optional)
+            <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Voltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Impedance" Rows="impedanceRows" />
+            <ResultGroup Title="Equivalents" Rows="equivalentRows" />
+            @if (powerRows.Count > 0)
+            {
+                <ResultGroup Title="With U" Rows="powerRows" />
+            }
+        </div>
+        <p class="formula">Y = 1/Z = G + jB, S = U·I* = P + jQ, I = U/Z</p>
+
+        <PhasorDiagram Arrows="arrows" Curves="locus" LegendEntries="Legend" Description="Locus of the impedance over the frequency, with Z at f." />
+    </div>
+}
+
+@code {
+    private static readonly IReadOnlyList<(string, CurveStyle)> Legend = [("Z at f", CurveStyle.Main), ("Locus Z(f)", CurveStyle.Dotted)];
+
+    private NetworkTopology topology = NetworkTopology.Series;
+    private string frequencyText = "50";
+    private string frequencyUnit = "Hz";
+    private string resistanceText = "10";
+    private string resistanceUnit = "Ω";
+    private string inductanceText = "100";
+    private string inductanceUnit = "mH";
+    private string capacitanceText = "220";
+    private string capacitanceUnit = "µF";
+    private string voltText = "230";
+    private string voltUnit = "V";
+
+    private List<ResultRow> impedanceRows = [];
+    private List<ResultRow> equivalentRows = [];
+    private List<ResultRow> powerRows = [];
+    private List<PhasorArrow> arrows = [];
+    private List<PhasorCurve> locus = [];
+
+    protected override void ClearResults()
+    {
+        impedanceRows = [];
+        equivalentRows = [];
+        powerRows = [];
+        arrows = [];
+        locus = [];
+    }
+
+    protected override void Compute()
+    {
+        double? resistance = null;
+        double? inductance = null;
+        double? capacitance = null;
+
+        // R and L may be 0 Ω or 0 H, which shorts a parallel circuit. C must be greater than zero.
+        if (!TryReadOptional(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", allowZero: true, out resistance)
+            || !TryReadOptional(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", allowZero: true, out inductance)
+            || !TryReadOptional(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", allowZero: false, out capacitance)
+            || !InputReader.TryReadPositive(frequencyText, frequencyUnit, UnitOption.Frequency, "frequency", out double frequency, out errorMessage))
+        {
+            return;
+        }
+
+        if (resistance is null && inductance is null && capacitance is null)
+        {
+            errorMessage = "Enter at least one of R, L and C.";
+            return;
+        }
+
+        var network = new AcNetwork(topology, resistance, inductance, capacitance);
+        Complex impedance = network.ImpedanceAt(frequency);
+
+        if (Phasor.IsOpen(impedance) && topology != NetworkTopology.Series)
+        {
+            errorMessage = "The circuit is exactly at parallel resonance: the impedance is infinite, and no current flows.";
+            return;
+        }
+
+        if (!Phasor.IsFinite(impedance))
+        {
+            errorMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        impedanceRows = [.. ResultRow.ComplexBothForms(impedance, "Ω", "Z", mark: RowMark.Result)];
+
+        if (impedance == Complex.Zero)
+        {
+            AddWarning("The impedance is zero. A part with 0 Ω or 0 H shorts the circuit, or a series circuit without R is exactly at resonance.");
+        }
+        else
+        {
+            impedanceRows.AddRange(ResultRow.ComplexBothForms(1 / impedance, "S", "Y"));
+            AddEquivalents(impedance, frequency);
+        }
+
+        AddPower(impedance);
+        DrawLocus(network, frequency, impedance);
+    }
+
+    private bool TryReadOptional(string text, string unit, UnitOption[] units, string name, bool allowZero, out double? value)
+    {
+        value = null;
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return true;
+        }
+
+        double result;
+        bool isValid = allowZero
+            ? InputReader.TryReadNotNegative(text, unit, units, name, out result, out errorMessage, "Leave it empty to leave the part out.")
+            : InputReader.TryReadPositive(text, unit, units, name, out result, out errorMessage, "Leave it empty to leave the part out.");
+
+        value = isValid ? result : null;
+        return isValid;
+    }
+
+    private void AddEquivalents(Complex impedance, double frequency)
+    {
+        EquivalentCircuit series = EquivalentCircuit.Series(impedance, frequency);
+        EquivalentCircuit parallel = EquivalentCircuit.Parallel(impedance, frequency);
+
+        equivalentRows.Add(ResultRow.WithPrefix(series.ResistanceOhm, "Ω", "R_s"));
+        AddReactivePart(series, "s");
+        equivalentRows.Add(ResultRow.WithPrefix(parallel.ResistanceOhm, "Ω", "R_p", mayBeInfinite: true));
+        AddReactivePart(parallel, "p");
+    }
+
+    private void AddReactivePart(EquivalentCircuit circuit, string index)
+    {
+        if (circuit.InductanceHenry is double inductance)
+        {
+            equivalentRows.Add(ResultRow.WithPrefix(inductance, "H", $"L_{index}", mayBeInfinite: true));
+        }
+        else if (circuit.CapacitanceFarad is double capacitance)
+        {
+            equivalentRows.Add(ResultRow.WithPrefix(capacitance, "F", $"C_{index}", mayBeInfinite: true));
+        }
+        else
+        {
+            equivalentRows.Add(ResultRow.Text("resistive", $"X_{index}"));
+        }
+    }
+
+    private void AddPower(Complex impedance)
+    {
+        if (!InputReader.TryReadOptionalPositive(voltText, voltUnit, UnitOption.Voltage, "voltage", out double? volt, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the current and the powers"));
+            return;
+        }
+
+        if (volt is not double voltage || impedance == Complex.Zero)
+        {
+            return;
+        }
+
+        // The voltage is the reference at 0°, so I = U/Z and S = U·I*.
+        Complex current = voltage / impedance;
+        Complex power = voltage * Complex.Conjugate(current);
+
+        if (!Phasor.IsFinite(power))
+        {
+            AddWarning("The power is outside the range that can be calculated.");
+            return;
+        }
+
+        powerRows =
+        [
+            ResultRow.WithPrefix(current.Magnitude, "A", "I", mark: RowMark.Result),
+            ResultRow.Angle(Phasor.AngleDegree(current), "φ_i (φ_u = 0°)"),
+            ResultRow.WithPrefix(power.Real, "W", "P"),
+            ResultRow.WithPrefix(power.Imaginary, "var", "Q"),
+            ResultRow.WithPrefix(power.Magnitude, "VA", "S"),
+            ResultRow.Linear(power.Magnitude > 0 ? power.Real / power.Magnitude : 1, "", "cos φ"),
+        ];
+    }
+
+    /// <summary>
+    /// The locus Z(f) over four decades around f, drawn with many points per decade, because a resonance can be sharp.
+    /// </summary>
+    private void DrawLocus(AcNetwork network, double frequency, Complex impedance)
+    {
+        arrows = [PhasorArrow.FromOrigin(impedance, "Z")];
+
+        if (impedance == Complex.Zero || frequency < 1e-290 || frequency > 1e290)
+        {
+            return;
+        }
+
+        const int pointsPerDecade = 100;
+        var points = new List<Complex>();
+
+        for (int index = -2 * pointsPerDecade; index <= 2 * pointsPerDecade; index++)
+        {
+            points.Add(network.ImpedanceAt(frequency * Math.Pow(10, (double)index / pointsPerDecade)));
+        }
+
+        locus = [new PhasorCurve(points)];
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["circuit"] = topology.ToString(),
+        ["frequency"] = frequencyText,
+        ["frequencyUnit"] = frequencyUnit,
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+        ["voltage"] = voltText,
+        ["voltageUnit"] = voltUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        topology = values.GetEnum("circuit", topology);
+        frequencyText = values.Get("frequency", frequencyText);
+        frequencyUnit = values.GetUnit("frequencyUnit", frequencyUnit, UnitOption.Frequency);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        voltText = values.Get("voltage", voltText);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.Voltage);
+    }
+}

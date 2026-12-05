@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EE Calc – Electrical engineering calculators in the browser</title>
+    <meta name="description" content="Calculators for DC, AC, fields, transients, three-phase systems and signals. Each card shows the result, the formula and its limits. It runs in the browser without installation." />
+    <!-- The preview of a shared link in Teams, Slack or mail. og:url names the published page, also for a link to one card. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="EE Calc – Electrical engineering calculators in the browser" />
+    <meta property="og:description" content="Calculators for DC, AC, fields, transients, three-phase systems and signals. Each card shows the result, the formula and its limits. It runs in the browser without installation." />
+    <meta property="og:url" content="https://yannick-korff.github.io/ee-calc/" />
+    <!-- The image needs the full address, because a messenger reads it without the base path of the page. -->
+    <meta property="og:image" content="https://yannick-korff.github.io/ee-calc/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="EE Calc" />
+    <!-- Without it, X and Discord show only a small thumbnail. -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <base href="/" />
+    <!-- The PNG is for browsers without SVG icons. It comes first, so the others take the SVG. -->
+    <link rel="icon" type="image/png" sizes="48x48" href="favicon-48.png" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <!-- Colors the address bar on phones like the page background of terminal.css. -->
+    <meta name="theme-color" content="#0d0f0e" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="https://yannick-korff.github.io/terminal-style/v1/terminal.css" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <svg class="loading-progress">
+            <circle r="40%" cx="50%" cy="50%" />
+            <circle r="40%" cx="50%" cy="50%" />
+        </svg>
+        <div class="loading-progress-text"></div>
+    </div>
+
+    <div id="blazor-error-ui">
+        An unhandled error has occurred.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">🗙</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/masonry#[.{fingerprint}].js"></script>
+    <script src="js/navigation#[.{fingerprint}].js"></script>
+</body>
+
+</html>

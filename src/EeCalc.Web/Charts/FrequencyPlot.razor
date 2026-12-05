@@ -1,0 +1,69 @@
+@*
+    Curves over a logarithmic x axis, with a legend, markers and an optional dot.
+    The card computes the points in the units of the scale: x in Hz (or Ω), y in the value of the axis.
+*@
+<ChartLegend Entries="LegendEntries" HasDot="Dot is not null" DotLabel="@DotLabel" />
+
+<FrequencyChart Scale="Scale" ValueUnit="@ValueUnit" ValueGridLines="ValueGridLines" Markers="Markers" Description="@Description">
+    @foreach (ChartCurve curve in Curves)
+    {
+        <polyline class="@($"curve {ChartCurve.CssClass(curve.Style)}")" points="@ToPoints(curve.Points)" />
+    }
+    @if (Dot is ChartPoint dot && Scale.Contains(dot.X) && double.IsFinite(dot.Y))
+    {
+        <circle class="dot" cx="@Px(Scale.X(dot.X))" cy="@Px(ClampedY(dot.Y))" r="4" />
+    }
+</FrequencyChart>
+
+@code {
+    [Parameter, EditorRequired]
+    public FrequencyChartScale Scale { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public string ValueUnit { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChartGridLine> ValueGridLines { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChartCurve> Curves { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ChartMarker> Markers { get; set; } = [];
+
+    [Parameter]
+    public ChartPoint? Dot { get; set; }
+
+    [Parameter]
+    public string DotLabel { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = "";
+
+    private IReadOnlyList<(string, CurveStyle)> LegendEntries =>
+        Curves.Where(curve => curve.Label.Length > 0).Select(curve => (curve.Label, curve.Style)).ToList();
+
+    /// <summary>
+    /// Points far outside the plot area are drawn just beyond its edge, where the clip path cuts them off.
+    /// Without this, a value like 1e300 would give coordinates that the browser cannot draw.
+    /// Points that cannot be calculated at all are skipped.
+    /// </summary>
+    private string ToPoints(IReadOnlyList<ChartPoint> points)
+    {
+        IEnumerable<string> coordinates = points
+            .Where(point => point.X > 0 && double.IsFinite(point.X) && !double.IsNaN(point.Y))
+            .Select(point => $"{Px(Scale.X(point.X))},{Px(ClampedY(point.Y))}");
+
+        return string.Join(" ", coordinates);
+    }
+
+    private double ClampedY(double value)
+    {
+        double y = Scale.Y(value);
+        double margin = FrequencyChartScale.PlotHeight;
+
+        return Math.Clamp(y, FrequencyChartScale.Top - margin, FrequencyChartScale.Top + 2 * margin);
+    }
+
+    private static string Px(double value) => FrequencyChartScale.Px(value);
+}

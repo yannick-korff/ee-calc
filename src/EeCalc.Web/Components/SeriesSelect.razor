@@ -1,0 +1,31 @@
+@*
+    A select box for an E series of standard values, with its tolerance.
+    Used like an input: <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
+*@
+<label>
+    @Label
+    <select value="@Value" @onchange="OnChange">
+        <option value="@ESeries.E6">E6 (20 %)</option>
+        <option value="@ESeries.E12">E12 (10 %)</option>
+        <option value="@ESeries.E24">E24 (5 %)</option>
+        <option value="@ESeries.E96">E96 (1 %)</option>
+    </select>
+</label>
+
+@code {
+    [Parameter]
+    public ESeries Value { get; set; }
+
+    [Parameter]
+    public EventCallback<ESeries> ValueChanged { get; set; }
+
+    [Parameter]
+    public string Label { get; set; } = "Standard values";
+
+    private Task OnChange(ChangeEventArgs args)
+    {
+        return Enum.TryParse(args.Value?.ToString(), out ESeries series)
+            ? ValueChanged.InvokeAsync(series)
+            : Task.CompletedTask;
+    }
+}

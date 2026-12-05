@@ -1,0 +1,261 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    Three equal impedances Z on a symmetric supply with the line-to-line voltage U. In star each Z sees U/√3 and
+    I = I<sub>ph</sub>. In delta each Z sees U and I = √3·I<sub>ph</sub>, so the same Z takes three times the power,
+    which the star-delta start uses.
+</p>
+
+<ConventionNote Addition="U_L1N lies at 0°, and the sequence is L1, L2, L3." />
+
+<div class="input-row">
+    <label>
+        Line-to-line voltage U (V)
+        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Connection
+        <select @bind="connection" @bind:after="Calculate">
+            <option value="@ThreePhaseConnection.Star">Star (Y)</option>
+            <option value="@ThreePhaseConnection.Delta">Delta (Δ)</option>
+        </select>
+    </label>
+    <label class="wide">
+        Load given as
+        <select @bind="loadInput" @bind:after="Calculate">
+            <option value="@LoadInput.Impedance">Z per phase</option>
+            <option value="@LoadInput.Measurement">Line current and cos φ</option>
+            <option value="@LoadInput.Power">Active power P and cos φ</option>
+        </select>
+    </label>
+</div>
+
+@if (loadInput != LoadInput.Impedance)
+{
+    <div class="input-row">
+        @if (loadInput == LoadInput.Measurement)
+        {
+            <span class="value-unit">
+                <label>
+                    Line current I
+                    <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+            </span>
+        }
+        else
+        {
+            <span class="value-unit">
+                <label>
+                    Active power P
+                    <input inputmode="decimal" @bind="activePowerText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Power" @bind-Value="activePowerUnit" @bind-Value:after="Calculate" />
+            </span>
+        }
+        <label>
+            Power factor cos φ
+            <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <label>
+            Load type
+            <select @bind="reactivity" @bind:after="Calculate">
+                <option value="@Reactivity.Inductive">Inductive</option>
+                <option value="@Reactivity.Capacitive">Capacitive</option>
+            </select>
+        </label>
+    </div>
+}
+else
+{
+    <ComplexInput Name="Impedance per phase" Symbol="Z" Unit="Ω" Entry="impedance" OnChange="Calculate" />
+}
+
+<CardMessage Error="@errorMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Phase" Rows="phaseRows" />
+            <ResultGroup Title="Power" Rows="powerRows" />
+        </div>
+        <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+        <PhasorDiagram Arrows="arrows" LegendEntries="Legend" Description="Phasors of the line-to-neutral voltages and the line currents." />
+    </div>
+}
+
+@code {
+    private static readonly IReadOnlyList<(string, CurveStyle)> Legend =
+        [("U_LkN", CurveStyle.Main), ("I_Lk (own scale)", CurveStyle.Dashed)];
+
+    /// <summary>
+    /// How the load is given: by its impedance, by a measured line current or by its active power, each with cos φ.
+    /// </summary>
+    private enum LoadInput
+    {
+        Impedance,
+        Measurement,
+        Power,
+    }
+
+    private string voltText = "400";
+    private ThreePhaseConnection connection = ThreePhaseConnection.Star;
+    private LoadInput loadInput = LoadInput.Impedance;
+    private readonly ComplexEntry impedance = new(ComplexForm.Cartesian, "8", "6");
+    private string currentText = "23.1";
+    private string currentUnit = "A";
+    private string activePowerText = "12.8";
+    private string activePowerUnit = "kW";
+    private string powerFactorText = "0.8";
+    private Reactivity reactivity = Reactivity.Inductive;
+
+    private List<ResultRow> phaseRows = [];
+    private List<ResultRow> powerRows = [];
+    private List<PhasorArrow> arrows = [];
+
+    private string Formula =>
+        (connection == ThreePhaseConnection.Star ? "U_ph = U/√3, I = I_ph" : "U_ph = U, I = √3·I_ph")
+        + ", S = √3·U·I = 3·U_ph·I_ph, P = S·cos φ";
+
+    protected override void ClearResults()
+    {
+        phaseRows = [];
+        powerRows = [];
+        arrows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(voltText, "line-to-line voltage", out double lineVolt, out errorMessage))
+        {
+            return;
+        }
+
+        Complex phaseImpedance;
+
+        if (loadInput == LoadInput.Measurement)
+        {
+            // A measured reactor or capacitor bank has cos φ = 0, so zero is allowed here.
+            if (!InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "line current", out double lineAmpere, out errorMessage)
+                || !InputReader.TryReadNotNegative(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
+            {
+                return;
+            }
+
+            if (powerFactor > 1)
+            {
+                errorMessage = "The power factor cos φ must be from 0 to 1.";
+                return;
+            }
+
+            phaseImpedance = BalancedLoad.ImpedanceFromMeasurement(lineVolt, lineAmpere, powerFactor, reactivity, connection);
+        }
+        else if (loadInput == LoadInput.Power)
+        {
+            // P = √3·U·I·cos φ needs cos φ > 0, because a load without active power has no current for a given P.
+            if (!InputReader.TryReadPositive(activePowerText, activePowerUnit, UnitOption.Power, "active power", out double activeWatt, out errorMessage)
+                || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
+            {
+                return;
+            }
+
+            phaseImpedance = BalancedLoad.ImpedanceFromPower(lineVolt, activeWatt, powerFactor, reactivity, connection);
+        }
+        else
+        {
+            if (!impedance.TryRead("Z", out phaseImpedance, out errorMessage))
+            {
+                return;
+            }
+
+            if (phaseImpedance == Complex.Zero || phaseImpedance.Real < 0)
+            {
+                errorMessage = "Z must not be zero. Its real part must be zero or more, because the load is passive.";
+                return;
+            }
+        }
+
+        var load = new BalancedLoad(lineVolt, phaseImpedance, connection);
+        PowerTriangle power = load.Power;
+
+        if (!CheckFinite(load.LineCurrentAmpere, power.ApparentVoltAmpere))
+        {
+            return;
+        }
+
+        // Given Z, the line current and P are the answers. Given a measurement or a power, Z is the answer, and the
+        // measured current or the given P repeats the input. In delta, U_ph is the line-to-line voltage.
+        // In star, I_ph is the line current.
+        bool fromMeasurement = loadInput == LoadInput.Measurement;
+        RowMark givenPowerFactor = loadInput == LoadInput.Impedance ? RowMark.None : RowMark.Input;
+        bool isStar = connection == ThreePhaseConnection.Star;
+
+        phaseRows =
+        [
+            .. ResultRow.ComplexBothForms(phaseImpedance, "Ω", "Z", mark: loadInput == LoadInput.Impedance ? RowMark.Input : RowMark.Result),
+            ResultRow.WithPrefix(load.PhaseVolt, "V", "U_ph", mark: isStar ? RowMark.None : RowMark.Input),
+            ResultRow.WithPrefix(load.PhaseCurrent.Magnitude, "A", "I_ph", mark: isStar && fromMeasurement ? RowMark.Input : RowMark.None),
+            ResultRow.WithPrefix(load.LineCurrentAmpere, "A", "I line", mark: fromMeasurement ? RowMark.Input : RowMark.Result),
+        ];
+
+        // The same Z in the other connection takes three times or a third of the power.
+        double otherFactor = isStar ? 3 : 1.0 / 3;
+
+        powerRows =
+        [
+            ResultRow.WithPrefix(power.ActiveWatt, "W", "P", mark: loadInput == LoadInput.Power ? RowMark.Input : RowMark.Result),
+            ResultRow.WithPrefix(power.ReactiveVar, "var", "Q"),
+            ResultRow.WithPrefix(power.ApparentVoltAmpere, "VA", "S"),
+            ResultRow.Linear(power.PowerFactor, "", "cos φ", mark: givenPowerFactor),
+            ResultRow.Angle(power.AngleDegree, "φ"),
+            ResultRow.WithPrefix(power.ActiveWatt * otherFactor, "W", isStar ? "P same Z in delta" : "P same Z in star"),
+        ];
+
+        Complex[] voltages = ThreePhaseSupply.PhaseVoltages(lineVolt);
+        Complex[] currents = load.LineCurrents();
+
+        arrows = [];
+
+        for (int index = 0; index < 3; index++)
+        {
+            arrows.Add(PhasorArrow.FromOrigin(voltages[index], $"U_L{index + 1}N", CurveStyle.Main, "U"));
+            arrows.Add(PhasorArrow.FromOrigin(currents[index], $"I_L{index + 1}", CurveStyle.Dashed, "I"));
+        }
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues
+        {
+            ["lineVoltage"] = voltText,
+            ["connection"] = connection.ToString(),
+            ["loadGivenAs"] = loadInput.ToString(),
+            ["lineCurrent"] = currentText,
+            ["lineCurrentUnit"] = currentUnit,
+            ["activePower"] = activePowerText,
+            ["activePowerUnit"] = activePowerUnit,
+            ["powerFactor"] = powerFactorText,
+            ["loadType"] = reactivity.ToString(),
+        };
+        impedance.Save(values, "impedance");
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        voltText = values.Get("lineVoltage", voltText);
+        connection = values.GetEnum("connection", connection);
+        loadInput = values.GetEnum("loadGivenAs", loadInput);
+        currentText = values.Get("lineCurrent", currentText);
+        currentUnit = values.GetUnit("lineCurrentUnit", currentUnit, UnitOption.Current);
+        activePowerText = values.Get("activePower", activePowerText);
+        activePowerUnit = values.GetUnit("activePowerUnit", activePowerUnit, UnitOption.Power);
+        powerFactorText = values.Get("powerFactor", powerFactorText);
+        reactivity = values.GetEnum("loadType", reactivity);
+        impedance.Load(values, "impedance");
+    }
+}

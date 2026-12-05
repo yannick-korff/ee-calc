@@ -1,0 +1,333 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    An RC or RL series circuit is switched to a DC voltage U at t = 0. U = 0 discharges it through R.
+    The capacitor voltage u<sub>C</sub> and the coil current i<sub>L</sub> cannot jump, so they move from their start value
+    to the final value with the time constant τ. The capacitor current and the coil voltage jump at t = 0.
+</p>
+
+<div class="input-row">
+    <label>
+        Circuit
+        <select @bind="circuit" @bind:after="Calculate">
+            <option value="@FirstOrderCircuit.Rc">R + C</option>
+            <option value="@FirstOrderCircuit.Rl">R + L</option>
+        </select>
+    </label>
+    <label>
+        Voltage U after the switch (V)
+        <input inputmode="decimal" @bind="sourceText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    @if (IsRc)
+    {
+        <label>
+            <SubscriptText Text="Start voltage u_C(0) (V)" />
+            <input inputmode="decimal" @bind="startVoltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            <SubscriptText Text="Start current i_L(0) (A)" />
+            <input inputmode="decimal" @bind="startCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Resistance R
+            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    @if (IsRc)
+    {
+        <span class="value-unit">
+            <label>
+                Capacitance C
+                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Inductance L
+                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Time t (optional)
+            <input inputmode="decimal" @bind="timeText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Time" @bind-Value="timeUnit" @bind-Value:after="Calculate" />
+    </span>
+    @if (IsRc)
+    {
+        <label>
+            <SubscriptText Text="Target voltage u_C (V, optional)" />
+            <input inputmode="decimal" @bind="targetVoltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            <SubscriptText Text="Target current i_L (A, optional)" />
+            <input inputmode="decimal" @bind="targetCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Transient" Rows="transientRows" />
+            @if (pointRows.Count > 0)
+            {
+                <ResultGroup Title="At t and target" Rows="pointRows" />
+            }
+        </div>
+        <p class="formula"><SubscriptText Text="@(IsRc ? "τ = R·C, u_C(t) = U + (u_C(0) − U)·exp(−t/τ), i = (U − u_C)/R" : "τ = L/R, i_L(t) = U/R + (i_L(0) − U/R)·exp(−t/τ), u_L = U − R·i_L")" /></p>
+
+        @if (stateScale is not null && counterpartScale is not null)
+        {
+            <LinePlot Scale="stateScale" Curves="stateCurves" Markers="markers" Levels="stateLevels" Dot="stateDot" DotLabel="At t"
+                      Description="The capacitor voltage or the coil current over the time." />
+            <LinePlot Scale="counterpartScale" Curves="counterpartCurves" Markers="markers"
+                      Description="The capacitor current or the coil voltage over the time." />
+        }
+    </div>
+}
+
+@code {
+    private FirstOrderCircuit circuit = FirstOrderCircuit.Rc;
+    private string sourceText = "12";
+    private string startVoltText = "0";
+    private string startCurrentText = "0";
+    private string resistanceText = "10";
+    private string resistanceUnit = "kΩ";
+    private string capacitanceText = "100";
+    private string capacitanceUnit = "µF";
+    private string inductanceText = "100";
+    private string inductanceUnit = "mH";
+    private string timeText = "";
+    private string timeUnit = "s";
+    private string targetVoltText = "";
+    private string targetCurrentText = "";
+
+    private List<ResultRow> transientRows = [];
+    private List<ResultRow> pointRows = [];
+    private LinearChartScale? stateScale;
+    private LinearChartScale? counterpartScale;
+    private List<ChartCurve> stateCurves = [];
+    private List<ChartCurve> counterpartCurves = [];
+    private List<ChartMarker> markers = [];
+    private List<ChartLevel> stateLevels = [];
+    private ChartPoint? stateDot;
+
+    private bool IsRc => circuit == FirstOrderCircuit.Rc;
+
+    protected override void ClearResults()
+    {
+        transientRows = [];
+        pointRows = [];
+        stateScale = null;
+        counterpartScale = null;
+        stateCurves = [];
+        counterpartCurves = [];
+        markers = [];
+        stateLevels = [];
+        stateDot = null;
+    }
+
+    protected override void Compute()
+    {
+        double reactivePart;
+
+        if (!InputReader.TryReadNumber(sourceText, "voltage U", out double sourceVolt, out errorMessage)
+            || !InputReader.TryReadNumber(IsRc ? startVoltText : startCurrentText, IsRc ? "start voltage of the capacitor" : "start current of the coil", out double startValue, out errorMessage)
+            || !InputReader.TryReadPositive(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage))
+        {
+            return;
+        }
+
+        bool partIsValid = IsRc
+            ? InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out reactivePart, out errorMessage)
+            : InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out reactivePart, out errorMessage);
+
+        if (!partIsValid)
+        {
+            return;
+        }
+
+        var transient = new FirstOrderTransient(circuit, resistance, reactivePart, sourceVolt, startValue);
+        double tau = transient.TimeConstantSecond;
+
+        if (!CheckFinite(tau, transient.FinalValue, transient.CounterpartAt(0), transient.FinalEnergyJoule))
+        {
+            return;
+        }
+
+        string stateUnit = IsRc ? "V" : "A";
+        string counterpartUnit = IsRc ? "A" : "V";
+
+        // The capacitor charges to U, so its final voltage only repeats the input. The final coil current U/R is new.
+        transientRows =
+        [
+            ResultRow.WithPrefix(tau, "s", "τ", mark: RowMark.Result),
+            ResultRow.WithPrefix(5 * tau, "s", "5τ (99.3 %)"),
+            ResultRow.WithPrefix(transient.FinalValue, stateUnit, IsRc ? "u_C(∞)" : "i_L(∞)", mark: IsRc ? RowMark.Input : RowMark.None),
+            ResultRow.WithPrefix(transient.CounterpartAt(0), counterpartUnit, IsRc ? "i(0⁺)" : "u_L(0⁺)"),
+            ResultRow.WithPrefix(transient.FinalEnergyJoule, "J", IsRc ? "W_C(∞)" : "W_L(∞)"),
+        ];
+
+        if (transient.HeatJoule is double heat)
+        {
+            transientRows.Add(ResultRow.WithPrefix(heat, "J", "Heat in R (whole transient)"));
+        }
+
+        double? pointTime = AddPointRows(transient, stateUnit, counterpartUnit);
+
+        if (!TryDraw(() => DrawCharts(transient, stateUnit, counterpartUnit, pointTime)))
+        {
+            stateScale = null;
+            counterpartScale = null;
+        }
+    }
+
+    /// <summary>
+    /// The values at the optional time and the time until the optional target. Returns the time to mark in the chart.
+    /// </summary>
+    private double? AddPointRows(FirstOrderTransient transient, string stateUnit, string counterpartUnit)
+    {
+        double? pointTime = null;
+
+        if (!string.IsNullOrWhiteSpace(timeText))
+        {
+            if (InputReader.TryReadNotNegative(timeText, timeUnit, UnitOption.Time, "time t", out double time, out string? message))
+            {
+                pointTime = time;
+                pointRows.Add(ResultRow.WithPrefix(transient.StateAt(time), stateUnit, IsRc ? "u_C(t)" : "i_L(t)"));
+                pointRows.Add(ResultRow.WithPrefix(transient.CounterpartAt(time), counterpartUnit, IsRc ? "i(t)" : "u_L(t)"));
+            }
+            else
+            {
+                AddWarning(OptionalInputWarning.For(message!, "the values at t"));
+            }
+        }
+
+        string targetText = IsRc ? targetVoltText : targetCurrentText;
+
+        if (!string.IsNullOrWhiteSpace(targetText))
+        {
+            if (InputReader.TryReadNumber(targetText, IsRc ? "target voltage of the capacitor" : "target current of the coil", out double target, out string? message))
+            {
+                double? time = transient.TimeToReach(target);
+
+                if (time is double reachTime)
+                {
+                    pointRows.Add(ResultRow.WithPrefix(reachTime, "s", "Time to target", mark: RowMark.Result));
+                }
+                else if (target == transient.FinalValue)
+                {
+                    AddWarning("The final value is only approached and never reached, so there is no time to the target. Choose a target between the start and the final value.");
+                }
+                else
+                {
+                    AddWarning("The target does not lie between the start and the final value, so it is never reached.");
+                }
+            }
+            else
+            {
+                AddWarning(OptionalInputWarning.For(message!, "the time to the target"));
+            }
+        }
+
+        return pointTime;
+    }
+
+    /// <summary>
+    /// Both quantities over 5τ, or longer if the chosen time lies further out, with markers at τ and 5τ.
+    /// </summary>
+    private void DrawCharts(FirstOrderTransient transient, string stateUnit, string counterpartUnit, double? pointTime)
+    {
+        double tau = transient.TimeConstantSecond;
+        double end = Math.Max(5 * tau, Math.Min(pointTime ?? 0, 20 * tau));
+        const int pointCount = 200;
+
+        var statePoints = new List<ChartPoint>();
+        var counterpartPoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double time = end * index / pointCount;
+            statePoints.Add(new ChartPoint(time, transient.StateAt(time)));
+            counterpartPoints.Add(new ChartPoint(time, transient.CounterpartAt(time)));
+        }
+
+        stateCurves = [new ChartCurve(IsRc ? "u_C" : "i_L", statePoints)];
+        counterpartCurves = [new ChartCurve(IsRc ? "i" : "u_L", counterpartPoints, CurveStyle.Dashed)];
+        stateScale = LinearChartScale.Around(stateCurves, "s", stateUnit, 0, transient.FinalValue);
+        counterpartScale = LinearChartScale.Around(counterpartCurves, "s", counterpartUnit, 0);
+        markers = [new ChartMarker(tau, "τ"), new ChartMarker(5 * tau, "5τ")];
+        stateLevels = [new ChartLevel(transient.FinalValue, "∞")];
+
+        if (pointTime is double markedTime && markedTime <= end)
+        {
+            stateDot = new ChartPoint(markedTime, transient.StateAt(markedTime));
+        }
+        else if (pointTime is not null)
+        {
+            AddWarning("The time t lies beyond 20τ, so the chart does not reach it. The values at t still hold.");
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["circuit"] = circuit.ToString(),
+        ["voltage"] = sourceText,
+        ["startVoltage"] = startVoltText,
+        ["startCurrent"] = startCurrentText,
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["time"] = timeText,
+        ["timeUnit"] = timeUnit,
+        ["targetVoltage"] = targetVoltText,
+        ["targetCurrent"] = targetCurrentText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        circuit = values.GetEnum("circuit", circuit);
+        sourceText = values.Get("voltage", sourceText);
+        startVoltText = values.Get("startVoltage", startVoltText);
+        startCurrentText = values.Get("startCurrent", startCurrentText);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        timeText = values.Get("time", timeText);
+        timeUnit = values.GetUnit("timeUnit", timeUnit, UnitOption.Time);
+        targetVoltText = values.Get("targetVoltage", targetVoltText);
+        targetCurrentText = values.Get("targetCurrent", targetCurrentText);
+    }
+}

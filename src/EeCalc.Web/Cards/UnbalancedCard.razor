@@ -1,0 +1,526 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    Three different loads on a symmetric supply without internal impedance, given as impedances or as rated powers.
+    A rated power holds at U/√3 in star and at U in delta, and the card turns it into an impedance. Leave a load empty
+    for an open phase, for example a blown fuse. Without neutral or with a neutral impedance Z<sub>N</sub> the star point
+    shifts (Millman), so some loads get more than U/√3 and take more power than rated.
+</p>
+
+<ConventionNote Addition="U_L1N lies at 0°, and the sequence is L1, L2, L3." />
+
+<div class="input-row">
+    <label>
+        Line-to-line voltage U (V)
+        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label class="wide">
+        Connection
+        <select @bind="connection" @bind:after="Calculate">
+            <option value="@UnbalancedConnection.StarWithNeutral">Star with neutral</option>
+            <option value="@UnbalancedConnection.StarWithoutNeutral">Star without neutral</option>
+            <option value="@UnbalancedConnection.Delta">Delta</option>
+        </select>
+    </label>
+</div>
+
+<div class="input-row">
+    <label class="wide">
+        Load given as
+        <select @bind="loadInput" @bind:after="Calculate">
+            <option value="@LoadInput.Impedance">Impedance Z</option>
+            <option value="@LoadInput.Power">Power P and cos φ</option>
+        </select>
+    </label>
+    @if (loadInput == LoadInput.Power)
+    {
+        <UnitSelect Units="UnitOption.MachinePower" Label="Power unit" @bind-Value="powerUnit" @bind-Value:after="Calculate" />
+    }
+</div>
+
+@if (loadInput == LoadInput.Impedance)
+{
+    <ComplexInput Name="Impedance" Symbol="@ImpedanceNames[0]" Unit="Ω" Entry="Impedances[0]" OnChange="Calculate" />
+    <ComplexInput Name="Impedance" Symbol="@ImpedanceNames[1]" Unit="Ω" Entry="Impedances[1]" OnChange="Calculate" />
+    <ComplexInput Name="Impedance" Symbol="@ImpedanceNames[2]" Unit="Ω" Entry="Impedances[2]" OnChange="Calculate" />
+}
+else
+{
+    <table class="input-table">
+        <thead>
+            <tr>
+                <th scope="col">Load</th>
+                <th scope="col">P (@powerUnit)</th>
+                <th scope="col">cos φ</th>
+                <th scope="col">Type</th>
+            </tr>
+        </thead>
+        <tbody>
+            @for (int index = 0; index < 3; index++)
+            {
+                int row = index;
+                <tr>
+                    <td class="label">@ImpedanceNames[row]</td>
+                    <td><input inputmode="decimal" aria-label="@($"Rated power of {ImpedanceNames[row]}")" @bind="powerTexts[row]" @bind:event="oninput" @bind:after="Calculate" /></td>
+                    <td><input inputmode="decimal" aria-label="@($"cos φ of {ImpedanceNames[row]}")" @bind="powerFactorTexts[row]" @bind:event="oninput" @bind:after="Calculate" /></td>
+                    <td>
+                        <select aria-label="@($"Type of {ImpedanceNames[row]}")" @bind="capacitiveChoices[row]" @bind:after="Calculate">
+                            <option value="false">inductive</option>
+                            <option value="true">capacitive</option>
+                        </select>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@if (connection == UnbalancedConnection.StarWithNeutral)
+{
+    <ComplexInput Name="Neutral impedance" Symbol="Z_N" Unit="Ω" Optional="true" Entry="neutralImpedance" OnChange="Calculate" />
+}
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Voltages across Z" Rows="voltRows" />
+            <ResultGroup Title="Line currents" Rows="currentRows" />
+            <ResultGroup Title="Power" Rows="powerRows" />
+            @if (derivedRows.Count > 0)
+            {
+                <ResultGroup Title="Impedances from P" Rows="derivedRows" />
+            }
+        </div>
+        @if (connection == UnbalancedConnection.StarWithNeutral && hasNeutralImpedance)
+        {
+            <p class="formula">
+                U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃ + Y<sub>N</sub>),
+                I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>, I<sub>N</sub> = U<sub>N'N</sub>·Y<sub>N</sub>
+            </p>
+        }
+        else if (connection == UnbalancedConnection.StarWithNeutral)
+        {
+            <p class="formula">I<sub>k</sub> = U<sub>kN</sub> / Z<sub>k</sub>, I<sub>N</sub> = I₁ + I₂ + I₃</p>
+        }
+        else if (connection == UnbalancedConnection.StarWithoutNeutral)
+        {
+            <p class="formula">
+                U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃),
+                I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>
+            </p>
+        }
+        else
+        {
+            <p class="formula">I₁₂ = U₁₂ / Z₁₂, I₁ = I₁₂ − I₃₁, I₂ = I₂₃ − I₁₂, I₃ = I₃₁ − I₂₃</p>
+        }
+
+        <PhasorDiagram Arrows="arrows" Dots="dots" LegendEntries="Legend" Description="Phasors of the voltages across the impedances and the line currents." />
+    </div>
+}
+
+@code {
+    private static readonly IReadOnlyList<(string, CurveStyle)> Legend =
+        [("U across Z", CurveStyle.Main), ("I line (own scale)", CurveStyle.Dashed)];
+
+    /// <summary>
+    /// How the loads are entered. Nameplates and load lists give a rated power and cos φ, a circuit gives impedances.
+    /// </summary>
+    private enum LoadInput
+    {
+        Impedance,
+        Power,
+    }
+
+    private string voltText = "400";
+    private UnbalancedConnection connection = UnbalancedConnection.StarWithoutNeutral;
+    private LoadInput loadInput = LoadInput.Impedance;
+
+    // One set of powers for star and delta. A rated power describes the device, not the connection.
+    private string powerUnit = "kW";
+    private readonly string[] powerTexts = ["2", "1", ""];
+    private readonly string[] powerFactorTexts = ["1", "0.8", ""];
+    private readonly string[] capacitiveChoices = ["false", "false", "false"];
+
+    private static readonly string[] PowerKeys = ["power1", "power2", "power3"];
+    private static readonly string[] PowerFactorKeys = ["powerFactor1", "powerFactor2", "powerFactor3"];
+    private static readonly string[] CapacitiveKeys = ["capacitive1", "capacitive2", "capacitive3"];
+
+    /// <summary>
+    /// The impedances that the card computed from the rated powers, shown so they can be checked.
+    /// </summary>
+    private List<ResultRow> derivedRows = [];
+
+    private static readonly string[] StarNames = ["Z₁", "Z₂", "Z₃"];
+    private static readonly string[] DeltaNames = ["Z₁₂", "Z₂₃", "Z₃₁"];
+
+    /// <summary>
+    /// The share keys of the impedances. Star and delta have their own keys, because each keeps its own fields.
+    /// </summary>
+    private static readonly string[] StarKeys = ["impedance1", "impedance2", "impedance3"];
+    private static readonly string[] DeltaKeys = ["impedance12", "impedance23", "impedance31"];
+
+    /// <summary>
+    /// Rounding leaves currents and powers of about 1e-16 of the others where the exact value is zero.
+    /// Values below this share of the largest count as zero.
+    /// </summary>
+    private const double RelativeNoise = 1e-9;
+
+    // A star impedance and a delta impedance are different loads. Each keeps its own fields,
+    // so switching the connection never turns Z₁ into Z₁₂.
+    private readonly ComplexEntry[] starImpedances =
+    [
+        new(ComplexForm.Cartesian, "10", "0"),
+        new(ComplexForm.Cartesian, "20", "0"),
+        new(ComplexForm.Cartesian, "", ""),
+    ];
+
+    private readonly ComplexEntry[] deltaImpedances =
+    [
+        new(ComplexForm.Cartesian, "10", "0"),
+        new(ComplexForm.Cartesian, "20", "0"),
+        new(ComplexForm.Cartesian, "", ""),
+    ];
+
+    /// <summary>
+    /// The impedance of the neutral conductor, only used in star with neutral. Empty fields mean an ideal neutral.
+    /// </summary>
+    private readonly ComplexEntry neutralImpedance = new(ComplexForm.Cartesian, "", "");
+
+    /// <summary>
+    /// Whether the last calculation used a neutral impedance, so the formula line shows the shifted star point.
+    /// </summary>
+    private bool hasNeutralImpedance;
+
+    private List<ResultRow> voltRows = [];
+    private List<ResultRow> currentRows = [];
+    private List<ResultRow> powerRows = [];
+    private List<PhasorArrow> arrows = [];
+    private List<PhasorDot> dots = [];
+
+    private bool IsDelta => connection == UnbalancedConnection.Delta;
+
+    private ComplexEntry[] Impedances => IsDelta ? deltaImpedances : starImpedances;
+
+    private string[] ImpedanceNames => IsDelta ? DeltaNames : StarNames;
+
+    protected override void ClearResults()
+    {
+        voltRows = [];
+        currentRows = [];
+        powerRows = [];
+        derivedRows = [];
+        arrows = [];
+        dots = [];
+    }
+
+    protected override void Compute()
+    {
+        hasNeutralImpedance = false;
+
+        if (!InputReader.TryReadPositive(voltText, "line-to-line voltage", out double lineVolt, out errorMessage))
+        {
+            return;
+        }
+
+        string[] names = IsDelta ? ["12", "23", "31"] : ["1", "2", "3"];
+        var values = new Complex?[3];
+
+        if (loadInput == LoadInput.Power)
+        {
+            if (!TryReadPowers(lineVolt, values))
+            {
+                return;
+            }
+        }
+        else if (!TryReadImpedances(values))
+        {
+            return;
+        }
+
+        Complex? neutral = connection == UnbalancedConnection.StarWithNeutral ? ReadNeutralImpedance() : null;
+        hasNeutralImpedance = neutral is not null;
+
+        UnbalancedLoad load;
+
+        try
+        {
+            load = new UnbalancedLoad(lineVolt, values, connection, neutral);
+        }
+        catch (ArgumentException exception) when (exception is not ArgumentOutOfRangeException)
+        {
+            errorMessage = "The admittances add up to zero (resonance of L and C). So the star point would shift without limit.";
+            return;
+        }
+
+        Complex total = load.TotalPower;
+
+        if (!Phasor.IsFinite(total) || load.LineCurrents.Any(current => !Phasor.IsFinite(current)))
+        {
+            errorMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        if (!Phasor.IsFinite(load.NeutralPower) || !Phasor.IsFinite(load.StarPointShift))
+        {
+            errorMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        double largestCurrent = load.LineCurrents.Max(current => current.Magnitude);
+        double noise = RelativeNoise * (load.PhasePowers.Sum(power => power.Magnitude) + load.NeutralPower.Magnitude);
+
+        // In star, the neutral current or the star point shift is the answer. In delta, it is the line currents.
+        // Each delta impedance sees the line voltage, so its voltage only repeats the input.
+        RowMark currentMark = IsDelta ? RowMark.Result : RowMark.None;
+        RowMark voltMark = IsDelta ? RowMark.Input : RowMark.None;
+
+        for (int index = 0; index < 3; index++)
+        {
+            // The group title names the voltage, so the row names the impedance. A symbol like U_1N' would end
+            // its index at the prime, because Subscript only lowers letters and digits.
+            voltRows.Add(ResultRow.WithPrefix(load.LoadVoltages[index].Magnitude, "V", ImpedanceNames[index], mark: voltMark));
+
+            Complex current = load.LineCurrents[index];
+
+            if (current.Magnitude > RelativeNoise * largestCurrent)
+            {
+                currentRows.Add(ResultRow.WithPrefix(current.Magnitude, "A", $"I_{index + 1}", mark: currentMark));
+                currentRows.Add(ResultRow.Angle(Phasor.AngleDegree(current), $"φ_I{index + 1}"));
+            }
+            else
+            {
+                currentRows.Add(ResultRow.WithPrefix(0, "A", $"I_{index + 1}", mark: currentMark));
+            }
+        }
+
+        if (connection == UnbalancedConnection.StarWithNeutral)
+        {
+            currentRows.Add(ResultRow.WithPrefix(load.NeutralCurrent.Magnitude, "A", "I_N", mark: RowMark.Result));
+
+            // With L and C on different phases, the currents add up instead of cancelling.
+            if (load.NeutralCurrent.Magnitude > largestCurrent * (1 + RelativeNoise))
+            {
+                AddWarning("The neutral carries more current than any line. A neutral with a reduced cross-section is overloaded.");
+            }
+        }
+
+        // A neutral impedance lets the star point shift too, but less. The neutral current stays the answer then.
+        if (connection == UnbalancedConnection.StarWithoutNeutral || hasNeutralImpedance)
+        {
+            RowMark shiftMark = hasNeutralImpedance ? RowMark.None : RowMark.Result;
+            voltRows.Add(ResultRow.WithPrefix(load.StarPointShift.Magnitude, "V", "Star point shift", mark: shiftMark));
+
+            double nominal = lineVolt / Math.Sqrt(3);
+            if (load.LoadVoltages.Where((voltage, index) => values[index] is not null).Any(voltage => voltage.Magnitude > 1.1 * nominal))
+            {
+                AddWarning("An impedance gets more than 110 % of U/√3. Devices for line-to-neutral voltage can be damaged.");
+            }
+        }
+
+        powerRows =
+        [
+            ResultRow.WithPrefix(WithoutNoise(total.Real, noise), "W", "P total"),
+            ResultRow.WithPrefix(WithoutNoise(total.Imaginary, noise), "var", "Q total"),
+        ];
+
+        Complex[] phasePowers = load.PhasePowers;
+
+        for (int index = 0; index < 3; index++)
+        {
+            powerRows.Add(ResultRow.WithPrefix(WithoutNoise(phasePowers[index].Real, noise), "W", $"P_{names[index]}"));
+        }
+
+        if (hasNeutralImpedance)
+        {
+            powerRows.Add(ResultRow.WithPrefix(WithoutNoise(load.NeutralPower.Real, noise), "W", "P_N in Z_N"));
+        }
+
+        DrawDiagram(load, names);
+    }
+
+    private static double WithoutNoise(double value, double noise) => Math.Abs(value) <= noise ? 0 : value;
+
+    /// <summary>
+    /// Reads the three impedances. Both fields empty is an open phase and stays null.
+    /// </summary>
+    private bool TryReadImpedances(Complex?[] values)
+    {
+        for (int index = 0; index < 3; index++)
+        {
+            ComplexEntry entry = Impedances[index];
+            string name = ImpedanceNames[index];
+
+            bool isOpenPhase = string.IsNullOrWhiteSpace(entry.FirstText) && string.IsNullOrWhiteSpace(entry.SecondText);
+            if (isOpenPhase)
+            {
+                continue;
+            }
+
+            if (!entry.TryRead(name, out Complex value, out errorMessage))
+            {
+                return false;
+            }
+
+            if (value == Complex.Zero || value.Real < 0)
+            {
+                errorMessage = $"{name} must not be zero. Its real part must be zero or more, because the load is passive. "
+                    + "Leave both fields empty for an open phase.";
+                return false;
+            }
+
+            values[index] = value;
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Turns the rated powers into impedances. A load takes S = P + jQ at its rated voltage U_r, which is U/√3 in star
+    /// and U in delta, with Q = ±P·tan φ. From S = U_r²/Z* follows Z = U_r²/S*. An empty power is an open phase,
+    /// and an empty cos φ means a resistive load.
+    /// </summary>
+    private bool TryReadPowers(double lineVolt, Complex?[] values)
+    {
+        double ratedVolt = IsDelta ? lineVolt : lineVolt / Math.Sqrt(3);
+
+        for (int index = 0; index < 3; index++)
+        {
+            string name = ImpedanceNames[index];
+
+            if (string.IsNullOrWhiteSpace(powerTexts[index]))
+            {
+                continue;
+            }
+
+            if (!InputReader.TryReadPositive(powerTexts[index], powerUnit, UnitOption.MachinePower, $"power of {name}", out double power, out errorMessage, "Leave it empty for an open phase."))
+            {
+                return false;
+            }
+
+            double cosine = 1;
+
+            if (!string.IsNullOrWhiteSpace(powerFactorTexts[index]))
+            {
+                if (!InputReader.TryReadPositive(powerFactorTexts[index], $"cos φ of {name}", out cosine, out errorMessage))
+                {
+                    return false;
+                }
+
+                if (cosine > 1)
+                {
+                    errorMessage = $"The cos φ of {name} must be greater than 0 and at most 1.";
+                    return false;
+                }
+            }
+
+            double reactive = power * Math.Sqrt(1 - cosine * cosine) / cosine * (capacitiveChoices[index] == "true" ? -1 : 1);
+            Complex impedance = ratedVolt * ratedVolt / Complex.Conjugate(new Complex(power, reactive));
+
+            if (!Phasor.IsFinite(impedance) || impedance == Complex.Zero)
+            {
+                errorMessage = InputReader.RangeMessage;
+                return false;
+            }
+
+            values[index] = impedance;
+            derivedRows.AddRange(ResultRow.ComplexBothForms(impedance, "Ω", name));
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// The neutral impedance, or null for an ideal neutral. An empty or zero field is an ideal neutral.
+    /// A value that cannot be used gives a warning, and the card goes on with an ideal neutral.
+    /// </summary>
+    private Complex? ReadNeutralImpedance()
+    {
+        const string leftOut = "the neutral impedance and takes an ideal neutral";
+
+        if (string.IsNullOrWhiteSpace(neutralImpedance.FirstText) && string.IsNullOrWhiteSpace(neutralImpedance.SecondText))
+        {
+            return null;
+        }
+
+        if (!neutralImpedance.TryRead("the neutral impedance", out Complex value, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, leftOut));
+            return null;
+        }
+
+        if (value.Real < 0)
+        {
+            AddWarning(OptionalInputWarning.For("The real part of the neutral impedance must be zero or more, because the neutral is passive.", leftOut));
+            return null;
+        }
+
+        return value == Complex.Zero ? null : value;
+    }
+
+    private void DrawDiagram(UnbalancedLoad load, string[] names)
+    {
+        arrows = [];
+        dots = [];
+
+        // In star, the voltages across the impedances start at the shifted star point N' and end at the lines,
+        // which is how the shift is drawn in textbooks. In delta, they run between the corners of the triangle.
+        Complex[] lineEnds = ThreePhaseSupply.PhaseVoltages(load.LineVolt);
+
+        for (int index = 0; index < 3; index++)
+        {
+            Complex start = IsDelta ? lineEnds[(index + 1) % 3] : load.StarPointShift;
+            arrows.Add(new PhasorArrow(start, lineEnds[index], $"U_{names[index]}", CurveStyle.Main, "U"));
+            arrows.Add(PhasorArrow.FromOrigin(load.LineCurrents[index], $"I_{index + 1}", CurveStyle.Dashed, "I"));
+        }
+
+        if (connection == UnbalancedConnection.StarWithoutNeutral || hasNeutralImpedance)
+        {
+            dots.Add(new PhasorDot(load.StarPointShift, "U"));
+        }
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues
+        {
+            ["lineVoltage"] = voltText,
+            ["connection"] = connection.ToString(),
+            ["loadGivenAs"] = loadInput.ToString(),
+            ["powerUnit"] = powerUnit,
+        };
+        neutralImpedance.Save(values, "neutralImpedance");
+
+        for (int index = 0; index < 3; index++)
+        {
+            starImpedances[index].Save(values, StarKeys[index]);
+            deltaImpedances[index].Save(values, DeltaKeys[index]);
+            values[PowerKeys[index]] = powerTexts[index];
+            values[PowerFactorKeys[index]] = powerFactorTexts[index];
+            values[CapacitiveKeys[index]] = ShareValues.FromBool(capacitiveChoices[index] == "true");
+        }
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        voltText = values.Get("lineVoltage", voltText);
+        connection = values.GetEnum("connection", connection);
+        loadInput = values.GetEnum("loadGivenAs", loadInput);
+        powerUnit = values.GetUnit("powerUnit", powerUnit, UnitOption.MachinePower);
+        neutralImpedance.Load(values, "neutralImpedance");
+
+        for (int index = 0; index < 3; index++)
+        {
+            starImpedances[index].Load(values, StarKeys[index]);
+            deltaImpedances[index].Load(values, DeltaKeys[index]);
+            powerTexts[index] = values.Get(PowerKeys[index], powerTexts[index]);
+            powerFactorTexts[index] = values.Get(PowerFactorKeys[index], powerFactorTexts[index]);
+            capacitiveChoices[index] = ToChoice(values.GetBool(CapacitiveKeys[index], capacitiveChoices[index] == "true"));
+        }
+    }
+}

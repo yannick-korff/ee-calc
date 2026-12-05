@@ -1,0 +1,308 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    The card computes active, reactive and apparent power of a sinusoidal load. For three-phase the load is balanced,
+    and U is the voltage between the lines (S = √3·U·I). A capacitor bank takes Q<sub>C</sub> = P·(tan φ₁ − tan φ₂) off the supply, so the current falls and P stays.
+    In star, each capacitor sees only U/√3 and needs three times the capacitance of delta.
+</p>
+
+<ConventionNote />
+
+<div class="input-row">
+    <label class="wide">
+        System
+        <select @bind="system" @bind:after="Calculate">
+            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+        </select>
+    </label>
+    <label>
+        @(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U (V)" : "Voltage U (V)")
+        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Frequency f (Hz)
+        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label class="wide">
+        Given
+        <select @bind="given" @bind:after="Calculate">
+            <option value="@GivenPower.Active">P and cos φ</option>
+            <option value="@GivenPower.Apparent">S and cos φ</option>
+            <option value="@GivenPower.Current">I and cos φ</option>
+        </select>
+    </label>
+    @if (given == GivenPower.Active)
+    {
+        <span class="value-unit">
+            <label>
+                Active power P
+                <input inputmode="decimal" @bind="activeText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.MachinePower" @bind-Value="activeUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else if (given == GivenPower.Apparent)
+    {
+        <span class="value-unit">
+            <label>
+                Apparent power S
+                <input inputmode="decimal" @bind="apparentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="apparentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Current I
+                <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+<div class="input-row">
+    <label>
+        Power factor cos φ
+        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Load type
+        <select @bind="reactivity" @bind:after="Calculate">
+            <option value="@Reactivity.Inductive">Inductive</option>
+            <option value="@Reactivity.Capacitive">Capacitive</option>
+        </select>
+    </label>
+    <label>
+        Target cos φ (optional)
+        <input inputmode="decimal" @bind="targetText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    @if (system == PhaseSystem.ThreePhase)
+    {
+        <label>
+            Capacitor bank
+            <select @bind="connection" @bind:after="Calculate">
+                <option value="@ThreePhaseConnection.Delta">Delta</option>
+                <option value="@ThreePhaseConnection.Star">Star</option>
+            </select>
+        </label>
+    }
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Load" Rows="loadRows" />
+            @if (compensationRows.Count > 0)
+            {
+                <ResultGroup Title="Compensation" Rows="compensationRows" />
+            }
+        </div>
+        <p class="formula">S = @(system == PhaseSystem.ThreePhase ? "√3·" : "")U·I, P = S·cos φ, Q = S·sin φ, Q<sub>C</sub> = P·(tan φ₁ − tan φ₂), C = Q<sub>C</sub> / (@(system == PhaseSystem.ThreePhase ? "3·" : "")ω·U<sub>C</sub>²)</p>
+
+        <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="Power triangle with P, Q and S, before and after the compensation." />
+    </div>
+}
+
+@code {
+    private enum GivenPower
+    {
+        Active,
+        Apparent,
+        Current,
+    }
+
+    private PhaseSystem system = PhaseSystem.ThreePhase;
+    private string voltText = "400";
+    private string frequencyText = "50";
+    private GivenPower given = GivenPower.Active;
+
+    // Each given quantity keeps its own value and unit, so switching from P to I never reads "100 kW" as 100 A.
+    private string activeText = "100";
+    private string activeUnit = "kW";
+    private string apparentText = "100";
+    private string apparentUnit = "kVA";
+    private string currentText = "100";
+    private string currentUnit = "A";
+    private string powerFactorText = "0.7";
+    private Reactivity reactivity = Reactivity.Inductive;
+    private string targetText = "0.95";
+    private ThreePhaseConnection connection = ThreePhaseConnection.Delta;
+
+    private List<ResultRow> loadRows = [];
+    private List<ResultRow> compensationRows = [];
+    private List<PhasorArrow> arrows = [];
+    private List<(string, CurveStyle)> legend = [];
+
+    protected override void ClearResults()
+    {
+        loadRows = [];
+        compensationRows = [];
+        arrows = [];
+        legend = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(voltText, "voltage U", out double volt, out errorMessage)
+            || !InputReader.TryReadPositive(frequencyText, "frequency f", out double frequency, out errorMessage)
+            || !TryReadGiven(out double value)
+            || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
+        {
+            return;
+        }
+
+        PowerTriangle load = given switch
+        {
+            GivenPower.Active => PowerTriangle.FromActivePower(value, powerFactor, reactivity),
+            GivenPower.Apparent => PowerTriangle.FromApparentPower(value, powerFactor, reactivity),
+            _ => PowerTriangle.FromApparentPower(AcPower.ApparentPower(system, volt, value), powerFactor, reactivity),
+        };
+
+        double current = AcPower.Current(system, load.ApparentVoltAmpere, volt);
+
+        if (!CheckFinite(load.ApparentVoltAmpere, current))
+        {
+            return;
+        }
+
+        // With P or S given, the user most likely wants the current. With I given, the active power.
+        bool isCurrentGiven = given == GivenPower.Current;
+
+        loadRows =
+        [
+            ResultRow.WithPrefix(load.ActiveWatt, "W", "P", mark: isCurrentGiven ? RowMark.Result : InputMark(GivenPower.Active)),
+            ResultRow.WithPrefix(load.ReactiveVar, "var", "Q"),
+            ResultRow.WithPrefix(load.ApparentVoltAmpere, "VA", "S", mark: InputMark(GivenPower.Apparent)),
+            ResultRow.WithPrefix(current, "A", "I", mark: isCurrentGiven ? RowMark.Input : RowMark.Result),
+            ResultRow.Angle(load.AngleDegree, "φ"),
+            ResultRow.Linear(load.ReactiveVar / load.ApparentVoltAmpere, "", "sin φ"),
+        ];
+
+        arrows =
+        [
+            new PhasorArrow(Complex.Zero, load.ActiveWatt, "P", CurveStyle.Dotted),
+            new PhasorArrow(load.ActiveWatt, new Complex(load.ActiveWatt, load.ReactiveVar), "Q₁", CurveStyle.Dotted),
+            new PhasorArrow(Complex.Zero, new Complex(load.ActiveWatt, load.ReactiveVar), "S₁", CurveStyle.Main),
+        ];
+        legend = [("before", CurveStyle.Main)];
+
+        Compensate(load, volt, frequency, current);
+    }
+
+    /// <summary>
+    /// The row of the given quantity only repeats the entered value.
+    /// </summary>
+    private RowMark InputMark(GivenPower quantity) => quantity == given ? RowMark.Input : RowMark.None;
+
+    /// <summary>
+    /// Reads the field of the chosen quantity in SI units: W, VA or A.
+    /// </summary>
+    private bool TryReadGiven(out double value)
+    {
+        if (given == GivenPower.Active)
+        {
+            return InputReader.TryReadPositive(activeText, activeUnit, UnitOption.MachinePower, "active power P", out value, out errorMessage);
+        }
+
+        if (given == GivenPower.Apparent)
+        {
+            return InputReader.TryReadPositive(apparentText, apparentUnit, UnitOption.ApparentPower, "apparent power S", out value, out errorMessage);
+        }
+
+        return InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "current I", out value, out errorMessage);
+    }
+
+    private void Compensate(PowerTriangle load, double volt, double frequency, double currentBefore)
+    {
+        if (string.IsNullOrWhiteSpace(targetText))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadPowerFactor(targetText, "target cos φ", out double targetFactor, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the compensation"));
+            return;
+        }
+
+        if (targetFactor <= load.PowerFactor * (1 + 1e-12))
+        {
+            AddWarning("The load already has this cos φ or a better one, so no compensation is needed.");
+            return;
+        }
+
+        if (reactivity == Reactivity.Capacitive)
+        {
+            AddWarning("A capacitive load needs a reactor, not capacitors, to improve cos φ.");
+            return;
+        }
+
+        // The target keeps the kind of the load: an inductive load is compensated to an inductive cos φ,
+        // because overcompensation would raise the voltage and can cause resonances.
+        double compensationVar = AcPower.CompensationVar(load, targetFactor, reactivity);
+
+        var after = new PowerTriangle(load.ActiveWatt, load.ReactiveVar - compensationVar);
+        double capacitance = AcPower.CompensationCapacitanceFarad(system, connection, compensationVar, volt, frequency);
+        double currentAfter = AcPower.Current(system, after.ApparentVoltAmpere, volt);
+
+        compensationRows =
+        [
+            ResultRow.WithPrefix(compensationVar, "var", "Q_C", mark: RowMark.Result),
+            ResultRow.WithPrefix(capacitance, "F", system == PhaseSystem.ThreePhase ? $"C each ({(connection == ThreePhaseConnection.Delta ? "delta" : "star")})" : "C"),
+            ResultRow.WithPrefix(after.ApparentVoltAmpere, "VA", "S after"),
+            ResultRow.WithPrefix(currentAfter, "A", "I after"),
+            ResultRow.Linear((1 - currentAfter / currentBefore) * 100, "%", "Current saved"),
+        ];
+
+        arrows.Add(new PhasorArrow(load.ActiveWatt, new Complex(after.ActiveWatt, after.ReactiveVar), "Q₂", CurveStyle.Dashed));
+        arrows.Add(new PhasorArrow(Complex.Zero, new Complex(after.ActiveWatt, after.ReactiveVar), "S₂", CurveStyle.MainDashed));
+        legend = [("before", CurveStyle.Main), ("after", CurveStyle.MainDashed)];
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["system"] = system.ToString(),
+        ["voltage"] = voltText,
+        ["frequency"] = frequencyText,
+        ["given"] = given.ToString(),
+        ["activePower"] = activeText,
+        ["activePowerUnit"] = activeUnit,
+        ["apparentPower"] = apparentText,
+        ["apparentPowerUnit"] = apparentUnit,
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+        ["powerFactor"] = powerFactorText,
+        ["loadType"] = reactivity.ToString(),
+        ["targetPowerFactor"] = targetText,
+        ["bankConnection"] = connection.ToString(),
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        system = values.GetEnum("system", system);
+        voltText = values.Get("voltage", voltText);
+        frequencyText = values.Get("frequency", frequencyText);
+        given = values.GetEnum("given", given);
+        activeText = values.Get("activePower", activeText);
+        activeUnit = values.GetUnit("activePowerUnit", activeUnit, UnitOption.MachinePower);
+        apparentText = values.Get("apparentPower", apparentText);
+        apparentUnit = values.GetUnit("apparentPowerUnit", apparentUnit, UnitOption.ApparentPower);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        powerFactorText = values.Get("powerFactor", powerFactorText);
+        reactivity = values.GetEnum("loadType", reactivity);
+        targetText = values.Get("targetPowerFactor", targetText);
+        connection = values.GetEnum("bankConnection", connection);
+    }
+}

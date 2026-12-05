@@ -1,0 +1,341 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    A linear source is U₀ behind R<sub>i</sub> (Thévenin) or I<sub>k</sub> = U₀/R<sub>i</sub> parallel to R<sub>i</sub> (Norton).
+    Two load points give R<sub>i</sub> = −ΔU/ΔI and U₀ = U₁ + R<sub>i</sub>·I₁.
+    The load gets the most power at R<sub>L</sub> = R<sub>i</sub>, at only 50 % efficiency.
+    The model does not hold for a source with current limiting.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Known
+        <select @bind="mode" @bind:after="Calculate">
+            <option value="@SourceMode.VoltageAndResistance">Open-circuit voltage and internal resistance</option>
+            <option value="@SourceMode.VoltageAndCurrent">Open-circuit voltage and short-circuit current</option>
+            <option value="@SourceMode.TwoLoads">Two load points</option>
+        </select>
+    </label>
+</div>
+
+@if (mode == SourceMode.TwoLoads)
+{
+    <div class="input-row">
+        <span class="value-unit">
+            <label>
+                Voltage U₁
+                <input inputmode="decimal" @bind="firstVoltText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Voltage" @bind-Value="firstVoltUnit" @bind-Value:after="Calculate" />
+        </span>
+        <span class="value-unit">
+            <label>
+                Current I₁
+                <input inputmode="decimal" @bind="firstAmpereText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="firstAmpereUnit" @bind-Value:after="Calculate" />
+        </span>
+    </div>
+    <div class="input-row">
+        <span class="value-unit">
+            <label>
+                Voltage U₂
+                <input inputmode="decimal" @bind="secondVoltText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Voltage" @bind-Value="secondVoltUnit" @bind-Value:after="Calculate" />
+        </span>
+        <span class="value-unit">
+            <label>
+                Current I₂
+                <input inputmode="decimal" @bind="secondAmpereText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="secondAmpereUnit" @bind-Value:after="Calculate" />
+        </span>
+    </div>
+}
+else
+{
+    <div class="input-row">
+        <span class="value-unit">
+            <label>
+                Open-circuit voltage U₀
+                <input inputmode="decimal" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Voltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+        </span>
+        @if (mode == SourceMode.VoltageAndResistance)
+        {
+            <span class="value-unit">
+                <label>
+                    <SubscriptText Text="Internal resistance R_i" />
+                    <input inputmode="decimal" @bind="internalText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Resistance" @bind-Value="internalUnit" @bind-Value:after="Calculate" />
+            </span>
+        }
+        else
+        {
+            <span class="value-unit">
+                <label>
+                    <SubscriptText Text="Short-circuit current I_k" />
+                    <input inputmode="decimal" @bind="shortCircuitText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Current" @bind-Value="shortCircuitUnit" @bind-Value:after="Calculate" />
+            </span>
+        }
+    </div>
+}
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Load R_L" />
+            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Source" Rows="sourceRows" />
+            <ResultGroup Title="Load" Rows="loadRows" />
+        </div>
+        <p class="formula">
+            I = U₀ / (R<sub>i</sub> + R<sub>L</sub>), I<sub>k</sub> = U₀ / R<sub>i</sub>, P<sub>max</sub> = U₀² / (4·R<sub>i</sub>),
+            η = R<sub>L</sub> / (R<sub>i</sub> + R<sub>L</sub>)
+        </p>
+
+        @if (scale is not null)
+        {
+            <FrequencyPlot Scale="scale" ValueUnit="%" ValueGridLines="scale.LinearGridLines(20)" Curves="curves"
+                           Markers="markers" Dot="dot" DotLabel="R_L"
+                           Description="Power in the load relative to the maximum power and efficiency over the load resistance." />
+        }
+    </div>
+}
+
+@code {
+    private enum SourceMode
+    {
+        VoltageAndResistance,
+        VoltageAndCurrent,
+        TwoLoads,
+    }
+
+    private const int DecadesAroundMatch = 3;
+
+    private SourceMode mode = SourceMode.VoltageAndResistance;
+    private string voltText = "12";
+    private string voltUnit = "V";
+    private string internalText = "2";
+    private string internalUnit = "Ω";
+    private string shortCircuitText = "6";
+    private string shortCircuitUnit = "A";
+    private string firstVoltText = "11.5";
+    private string firstVoltUnit = "V";
+    private string firstAmpereText = "250";
+    private string firstAmpereUnit = "mA";
+    private string secondVoltText = "10";
+    private string secondVoltUnit = "V";
+    private string secondAmpereText = "1";
+    private string secondAmpereUnit = "A";
+    private string loadText = "4";
+    private string loadUnit = "Ω";
+
+    private List<ResultRow> sourceRows = [];
+    private List<ResultRow> loadRows = [];
+    private FrequencyChartScale? scale;
+    private List<ChartCurve> curves = [];
+    private List<ChartMarker> markers = [];
+    private ChartPoint? dot;
+
+    protected override void ClearResults()
+    {
+        sourceRows = [];
+        loadRows = [];
+        scale = null;
+        curves = [];
+        markers = [];
+        dot = null;
+    }
+
+    protected override void Compute()
+    {
+        TheveninSource? source = ReadSource();
+
+        if (source is null
+            || !InputReader.TryReadPositive(loadText, loadUnit, UnitOption.Resistance, "load resistance", out double loadOhm, out errorMessage))
+        {
+            return;
+        }
+
+        if (!CheckFinite(source.ShortCircuitAmpere, source.AvailablePowerWatt, source.LoadPowerWatt(loadOhm)))
+        {
+            return;
+        }
+
+        // From two load points, the user came for the source model itself. With a known source, the user came for the load,
+        // and the source rows that were entered only repeat the inputs.
+        bool isSourceWanted = mode == SourceMode.TwoLoads;
+
+        sourceRows =
+        [
+            ResultRow.WithPrefix(source.OpenCircuitVolt, "V", "U₀", mark: isSourceWanted ? RowMark.Result : RowMark.Input),
+            ResultRow.WithPrefix(source.InternalOhm, "Ω", "R_i", mark: isSourceWanted ? RowMark.Result : InputMark(SourceMode.VoltageAndResistance)),
+            ResultRow.WithPrefix(source.ShortCircuitAmpere, "A", "I_k", mark: InputMark(SourceMode.VoltageAndCurrent)),
+            ResultRow.WithPrefix(source.AvailablePowerWatt, "W", "P_max at R_L = R_i"),
+        ];
+
+        double powerWatt = source.LoadPowerWatt(loadOhm);
+
+        loadRows =
+        [
+            ResultRow.WithPrefix(source.LoadCurrentAmpere(loadOhm), "A", "I"),
+            ResultRow.WithPrefix(source.LoadVoltageVolt(loadOhm), "V", "U"),
+            ResultRow.WithPrefix(powerWatt, "W", "P", mark: isSourceWanted ? RowMark.None : RowMark.Result),
+            ResultRow.Linear(powerWatt / source.AvailablePowerWatt * 100, "%", "P / P_max"),
+            ResultRow.Linear(source.Efficiency(loadOhm) * 100, "%", "η"),
+        ];
+
+        DrawChart(source, loadOhm);
+    }
+
+    /// <summary>
+    /// A source row that the user entered in this mode.
+    /// </summary>
+    private RowMark InputMark(SourceMode enteredIn) => mode == enteredIn ? RowMark.Input : RowMark.None;
+
+    private TheveninSource? ReadSource()
+    {
+        if (mode == SourceMode.TwoLoads)
+        {
+            if (!InputReader.TryReadNumber(firstVoltText, firstVoltUnit, UnitOption.Voltage, "voltage U₁", out double firstVolt, out errorMessage)
+                || !InputReader.TryReadNotNegative(firstAmpereText, firstAmpereUnit, UnitOption.Current, "current I₁", out double firstAmpere, out errorMessage)
+                || !InputReader.TryReadNumber(secondVoltText, secondVoltUnit, UnitOption.Voltage, "voltage U₂", out double secondVolt, out errorMessage)
+                || !InputReader.TryReadNotNegative(secondAmpereText, secondAmpereUnit, UnitOption.Current, "current I₂", out double secondAmpere, out errorMessage))
+            {
+                return null;
+            }
+
+            // The voltage must fall as the current rises. Otherwise the points give no positive internal resistance R_i.
+            if (secondAmpere == firstAmpere || (secondVolt - firstVolt) / (secondAmpere - firstAmpere) >= 0)
+            {
+                errorMessage = "The voltage must fall when the current rises, for example U₁ = 11.5 V at 250 mA and U₂ = 10 V at 1 A.";
+                return null;
+            }
+
+            // U₀ = U₁ + R_i·I₁ lies where the line through both points meets I = 0.
+            double internalFromPoints = (firstVolt - secondVolt) / (secondAmpere - firstAmpere);
+
+            if (!(firstVolt + internalFromPoints * firstAmpere > 0))
+            {
+                errorMessage = "The two points give an open-circuit voltage U₀ of zero or below, which no source delivers.";
+                return null;
+            }
+
+            return TheveninSource.FromTwoLoads(firstVolt, firstAmpere, secondVolt, secondAmpere);
+        }
+
+        if (!InputReader.TryReadPositive(voltText, voltUnit, UnitOption.Voltage, "open-circuit voltage", out double openCircuitVolt, out errorMessage))
+        {
+            return null;
+        }
+
+        if (mode == SourceMode.VoltageAndResistance)
+        {
+            return InputReader.TryReadPositive(internalText, internalUnit, UnitOption.Resistance, "internal resistance", out double internalOhm, out errorMessage)
+                ? TheveninSource.FromVoltageAndResistance(openCircuitVolt, internalOhm)
+                : null;
+        }
+
+        if (!InputReader.TryReadPositive(shortCircuitText, shortCircuitUnit, UnitOption.Current, "short-circuit current", out double shortCircuitAmpere, out errorMessage))
+        {
+            return null;
+        }
+
+        return TheveninSource.FromVoltageAndCurrent(openCircuitVolt, shortCircuitAmpere);
+    }
+
+    /// <summary>
+    /// P/P_max = 4·R_i·R_L / (R_i + R_L)² and η over three decades on both sides of R_i.
+    /// Both depend only on R_L/R_i, so the curves always look the same and only the axis moves.
+    /// </summary>
+    private void DrawChart(TheveninSource source, double loadOhm)
+    {
+        double centerDecade = Math.Round(Math.Log10(source.InternalOhm));
+
+        if (Math.Abs(centerDecade) > 290)
+        {
+            return;
+        }
+
+        scale = new FrequencyChartScale(centerDecade - DecadesAroundMatch, centerDecade + DecadesAroundMatch, 0, 100, "Ω");
+
+        const int pointsPerDecade = 30;
+        var powerPoints = new List<ChartPoint>();
+        var efficiencyPoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= 2 * DecadesAroundMatch * pointsPerDecade; index++)
+        {
+            double ohm = Math.Pow(10, scale.LowestDecade + (double)index / pointsPerDecade);
+            double share = 4 * source.InternalOhm * ohm / Math.Pow(source.InternalOhm + ohm, 2);
+            powerPoints.Add(new ChartPoint(ohm, share * 100));
+            efficiencyPoints.Add(new ChartPoint(ohm, source.Efficiency(ohm) * 100));
+        }
+
+        curves =
+        [
+            new ChartCurve("P / P_max", powerPoints),
+            new ChartCurve("η", efficiencyPoints, CurveStyle.Dashed),
+        ];
+        markers = [new ChartMarker(source.InternalOhm, "R_i")];
+        dot = new ChartPoint(loadOhm, source.LoadPowerWatt(loadOhm) / source.AvailablePowerWatt * 100);
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["known"] = mode.ToString(),
+        ["openCircuitVoltage"] = voltText,
+        ["openCircuitVoltageUnit"] = voltUnit,
+        ["internalResistance"] = internalText,
+        ["internalResistanceUnit"] = internalUnit,
+        ["shortCircuitCurrent"] = shortCircuitText,
+        ["shortCircuitCurrentUnit"] = shortCircuitUnit,
+        ["firstVoltage"] = firstVoltText,
+        ["firstVoltageUnit"] = firstVoltUnit,
+        ["firstCurrent"] = firstAmpereText,
+        ["firstCurrentUnit"] = firstAmpereUnit,
+        ["secondVoltage"] = secondVoltText,
+        ["secondVoltageUnit"] = secondVoltUnit,
+        ["secondCurrent"] = secondAmpereText,
+        ["secondCurrentUnit"] = secondAmpereUnit,
+        ["loadResistance"] = loadText,
+        ["loadResistanceUnit"] = loadUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        mode = values.GetEnum("known", mode);
+        voltText = values.Get("openCircuitVoltage", voltText);
+        voltUnit = values.GetUnit("openCircuitVoltageUnit", voltUnit, UnitOption.Voltage);
+        internalText = values.Get("internalResistance", internalText);
+        internalUnit = values.GetUnit("internalResistanceUnit", internalUnit, UnitOption.Resistance);
+        shortCircuitText = values.Get("shortCircuitCurrent", shortCircuitText);
+        shortCircuitUnit = values.GetUnit("shortCircuitCurrentUnit", shortCircuitUnit, UnitOption.Current);
+        firstVoltText = values.Get("firstVoltage", firstVoltText);
+        firstVoltUnit = values.GetUnit("firstVoltageUnit", firstVoltUnit, UnitOption.Voltage);
+        firstAmpereText = values.Get("firstCurrent", firstAmpereText);
+        firstAmpereUnit = values.GetUnit("firstCurrentUnit", firstAmpereUnit, UnitOption.Current);
+        secondVoltText = values.Get("secondVoltage", secondVoltText);
+        secondVoltUnit = values.GetUnit("secondVoltageUnit", secondVoltUnit, UnitOption.Voltage);
+        secondAmpereText = values.Get("secondCurrent", secondAmpereText);
+        secondAmpereUnit = values.GetUnit("secondCurrentUnit", secondAmpereUnit, UnitOption.Current);
+        loadText = values.Get("loadResistance", loadText);
+        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, UnitOption.Resistance);
+    }
+}

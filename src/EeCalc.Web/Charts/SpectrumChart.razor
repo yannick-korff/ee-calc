@@ -1,0 +1,81 @@
+@*
+    A bar chart of a spectrum: one bar per harmonic order, its height in percent of the fundamental.
+    The fundamental is green, the harmonics are gray, and order 0 is the DC part.
+*@
+<svg class="chart spectrum-chart" viewBox="0 0 @Width @Height" role="img" aria-label="@Description">
+    @foreach ((double value, string label) in axis.Ticks())
+    {
+        <g>
+            <line class="grid" x1="@Left" x2="@(Left + PlotWidth)" y1="@Px(Y(value))" y2="@Px(Y(value))" />
+            <text class="axis-label" x="@(Left - 4)" y="@Px(Y(value) + 3)" text-anchor="end">@label</text>
+        </g>
+    }
+    <text class="axis-label" x="@(Left - 4)" y="@(Top - 10)" text-anchor="end">@ValueUnit</text>
+    <text class="axis-label" x="@(Width - 2)" y="@(Height - 6)" text-anchor="end">n</text>
+
+    @foreach (SpectrumBar bar in Bars)
+    {
+        double height = Math.Max(Y(0) - Y(Math.Min(bar.Value, axis.Highest)), 0);
+        <rect class="@(bar.Order == 1 ? "bar fundamental" : "bar")"
+              x="@Px(BarX(bar.Order))" y="@Px(Y(0) - height)" width="@Px(BarWidth)" height="@Px(height)" />
+    }
+
+    @foreach (SpectrumBar bar in Bars.Where(bar => bar.Order % LabelStep == 0 || bar.Order == 1 || Bars.Count <= 15))
+    {
+        <g>
+            <text class="axis-label" x="@Px(BarX(bar.Order) + BarWidth / 2)" y="@(Height - 6)" text-anchor="middle">@bar.Order</text>
+        </g>
+    }
+</svg>
+
+@code {
+    private const double Width = FrequencyChartScale.Width;
+    private const double Height = 180;
+    private const double Left = FrequencyChartScale.Left;
+    private const double Top = FrequencyChartScale.Top;
+    private const double PlotWidth = FrequencyChartScale.PlotWidth;
+    private const double PlotHeight = Height - Top - FrequencyChartScale.Bottom;
+
+    /// <summary>
+    /// The bars by order, for example (1, 100) and (3, 33.3). Orders may be missing, for example the even ones.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<SpectrumBar> Bars { get; set; } = [];
+
+    [Parameter]
+    public string ValueUnit { get; set; } = "%";
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = "";
+
+    private LinearAxis axis = new(0, 100, "");
+    private int lowestOrder;
+    private int highestOrder;
+
+    private double SlotWidth => PlotWidth / (highestOrder - lowestOrder + 1);
+
+    private double BarWidth => Math.Max(SlotWidth * 0.6, 1);
+
+    /// <summary>
+    /// With many orders, only every fifth is labeled, so the numbers do not overlap.
+    /// </summary>
+    private int LabelStep => Bars.Count > 15 ? 5 : 1;
+
+    protected override void OnParametersSet()
+    {
+        lowestOrder = Bars.Count > 0 ? Math.Min(Bars.Min(bar => bar.Order), 1) : 0;
+        highestOrder = Bars.Count > 0 ? Math.Max(Bars.Max(bar => bar.Order), 1) : 1;
+
+        // The axis goes up to the largest bar, but at least to 100 %, so a small spectrum looks small.
+        // It ends at 1e6 %. This cuts off an absurd harmonic from a hand-edited link instead of breaking the axis,
+        // which is built here while rendering, outside the error handling of the card.
+        double highest = Bars.Where(bar => double.IsFinite(bar.Value)).Select(bar => bar.Value).DefaultIfEmpty(0).Max();
+        axis = new LinearAxis(0, Math.Clamp(highest, 100, 1e6), ValueUnit, usesPrefix: false);
+    }
+
+    private double BarX(int order) => Left + (order - lowestOrder) * SlotWidth + (SlotWidth - BarWidth) / 2;
+
+    private double Y(double value) => Top + (axis.Highest - value) / (axis.Highest - axis.Lowest) * PlotHeight;
+
+    private static string Px(double value) => FrequencyChartScale.Px(value);
+}

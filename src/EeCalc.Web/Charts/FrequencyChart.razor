@@ -1,0 +1,136 @@
+@*
+    The frame of a chart with a logarithmic frequency axis: grid, axis labels, vertical markers
+    and a clipped plot area. The chart that uses it only draws its own lines as ChildContent.
+*@
+
+<svg class="chart frequency-chart" viewBox="0 0 @Width @Height" role="img" aria-label="@Description">
+    <defs>
+        <clipPath id="@clipPathId">
+            <rect x="@Left" y="@Top" width="@PlotWidth" height="@PlotHeight" />
+        </clipPath>
+    </defs>
+
+    @* Each grid line is wrapped in a <g>, because Razor treats a <text> tag at the start of a code block as its own keyword. *@
+    @foreach (ChartGridLine line in ValueGridLines)
+    {
+        <g>
+            <line class="grid" x1="@Left" x2="@(Left + PlotWidth)" y1="@Px(line.Position)" y2="@Px(line.Position)" />
+            <text class="axis-label" x="@(Left - 4)" y="@Px(line.Position + 3)" text-anchor="end">@line.Label</text>
+        </g>
+    }
+
+    @foreach (ChartGridLine line in Scale.FrequencyGridLines())
+    {
+        <g>
+            <line class="@(line.IsMinor ? "grid minor" : "grid")" x1="@Px(line.Position)" x2="@Px(line.Position)" y1="@Top" y2="@(Top + PlotHeight)" />
+            <text class="axis-label" x="@Px(line.Position)" y="@(Height - 6)" text-anchor="middle">@line.Label</text>
+        </g>
+    }
+
+    <text class="axis-label" x="@(Left - 4)" y="@(Top - 10)" text-anchor="end">@ValueUnit</text>
+
+    <g clip-path="url(#@clipPathId)">
+        @foreach (ChartMarker marker in VisibleMarkers)
+        {
+            <line class="marker-line" x1="@Px(Scale.X(marker.X))" x2="@Px(Scale.X(marker.X))" y1="@Top" y2="@(Top + PlotHeight)" />
+        }
+
+        @ChildContent
+    </g>
+
+    @foreach (MarkerLabel label in MarkerLabels())
+    {
+        <g>
+            <text class="marker-label" x="@Px(label.X)" y="@(Top - 4)" text-anchor="middle"><SvgSubscriptText Text="@label.Text" /></text>
+        </g>
+    }
+</svg>
+
+@code {
+    private const double Width = FrequencyChartScale.Width;
+    private const double Height = FrequencyChartScale.Height;
+    private const double Left = FrequencyChartScale.Left;
+    private const double Top = FrequencyChartScale.Top;
+    private const double PlotWidth = FrequencyChartScale.PlotWidth;
+    private const double PlotHeight = FrequencyChartScale.PlotHeight;
+
+    [Parameter, EditorRequired]
+    public FrequencyChartScale Scale { get; set; } = null!;
+
+    /// <summary>
+    /// The unit above the value axis, for example "dB" or "Ω".
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string ValueUnit { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChartGridLine> ValueGridLines { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ChartMarker> Markers { get; set; } = [];
+
+    /// <summary>
+    /// A short text that describes the chart for screen readers.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = "";
+
+    /// <summary>
+    /// The lines of the chart. They are clipped to the plot area, so they can run beyond it.
+    /// </summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Every chart needs its own clip path ID, because several charts are on the same page.
+    /// </summary>
+    private readonly string clipPathId = $"plot-area-{Guid.NewGuid():N}";
+
+    private IEnumerable<ChartMarker> VisibleMarkers => Markers.Where(marker => Scale.Contains(marker.X));
+
+    /// <summary>
+    /// The label above one or more markers, centered between the first and the last of them.
+    /// </summary>
+    private readonly record struct MarkerLabel(double FirstX, double LastX, string Text)
+    {
+        public double X => (FirstX + LastX) / 2;
+    }
+
+    // The width of one character of the 10 px monospace font in SVG units, and the room between two labels.
+    private const double CharacterWidth = 6.2;
+    private const double LabelGap = 6;
+
+    /// <summary>
+    /// The labels above the markers. Labels that would overlap are joined into one, for example "f₁, f₀"
+    /// for a band edge close to the resonance.
+    /// </summary>
+    private List<MarkerLabel> MarkerLabels()
+    {
+        var labels = new List<MarkerLabel>();
+
+        foreach (ChartMarker marker in VisibleMarkers.OrderBy(marker => marker.X))
+        {
+            double x = Scale.X(marker.X);
+
+            if (labels.Count > 0 && WouldOverlap(labels[^1], x, marker.Label))
+            {
+                MarkerLabel previous = labels[^1];
+                labels[^1] = new MarkerLabel(previous.FirstX, x, $"{previous.Text}, {marker.Label}");
+            }
+            else
+            {
+                labels.Add(new MarkerLabel(x, x, marker.Label));
+            }
+        }
+
+        return labels;
+    }
+
+    private static bool WouldOverlap(MarkerLabel previous, double x, string text)
+    {
+        double neededDistance = (previous.Text.Length + text.Length) * CharacterWidth / 2 + LabelGap;
+        return x - previous.X < neededDistance;
+    }
+
+    private static string Px(double value) => FrequencyChartScale.Px(value);
+}

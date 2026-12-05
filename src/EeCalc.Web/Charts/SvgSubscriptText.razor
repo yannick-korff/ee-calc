@@ -1,0 +1,29 @@
+@*
+    The content of an SVG text like "f_c" with the index lowered (see Subscript). SVG has no <sub>,
+    so a tspan moves the index down by dy and the text after it back up.
+*@
+@{
+    bool isLowered = false;
+}
+@foreach ((string text, bool isSubscript) in Subscript.Split(Text))
+{
+    if (isSubscript)
+    {
+        <tspan class="subscript" dy="3">@text</tspan>
+        isLowered = true;
+    }
+    else if (isLowered)
+    {
+        <tspan dy="-3">@text</tspan>
+        isLowered = false;
+    }
+    else
+    {
+        @text
+    }
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

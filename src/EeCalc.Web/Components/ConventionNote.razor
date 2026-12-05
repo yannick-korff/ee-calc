@@ -1,0 +1,16 @@
+@*
+    The conventions behind the AC and three-phase cards, in the same words on every card.
+    The README explains them in the section "Conventions".
+*@
+<p class="hint convention">
+    Conventions: passive sign convention, RMS values, j as imaginary unit, angles in degrees,
+    φ = φ<sub>u</sub> − φ<sub>i</sub>, so inductive is positive and Q is signed. <SubscriptText Text="@(Addition ?? "")" />
+</p>
+
+@code {
+    /// <summary>
+    /// A sentence for this card only, for example "The phasor of L1 lies at 0°.". An index is written with "_", as in "U_L1N".
+    /// </summary>
+    [Parameter]
+    public string? Addition { get; set; }
+}

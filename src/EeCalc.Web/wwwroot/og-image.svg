@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <!--
+    The preview image of a shared link, the source of og-image.png. Many messengers cut out the middle
+    square or show only a small thumbnail, so the icon and the name stay in the middle 630 × 630.
+    The gray line continues the feet of the ohm sign to both edges.
+
+    Most messengers do not show SVG, so the PNG is a screenshot of this file in a headless browser,
+    for example msedge with the options headless, hide-scrollbars, window-size=1200,630 and screenshot.
+  -->
+  <rect width="1200" height="630" fill="#0d0f0e"/>
+  <line x1="0" y1="300" x2="480" y2="300" stroke="#5b645e" stroke-width="11" stroke-linecap="round"/>
+  <line x1="720" y1="300" x2="1200" y2="300" stroke="#5b645e" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- The tab icon from favicon.svg, 7.5 times larger. -->
+  <g transform="translate(480 120) scale(7.5)">
+    <rect width="32" height="32" rx="6" fill="#151917"/>
+    <rect x="3.5" y="3.5" width="25" height="25" rx="3" fill="none" stroke="#1f2622" stroke-width="1"/>
+    <path d="M5 24 H12.5 M19.5 24 H27" fill="none" stroke="#5b645e" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M12.5 24 V21 A8 8 0 1 1 19.5 21 V24" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <text x="600" y="480" text-anchor="middle" font-family="Consolas, 'Cascadia Mono', monospace" font-size="76" fill="#e6ebe7">EE Calc</text>
+</svg>

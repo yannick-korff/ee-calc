@@ -1,0 +1,446 @@
+@inherits CalculatorCard
+@using System.Numerics
+
+<p class="hint">
+    The card computes a first-order RC or RL low-pass or high-pass driven by an ideal source. All four have the corner
+    f<sub>c</sub> = 1/(2π·τ) with τ = R·C or L/R, where the output is 3 dB below the passband and the phase is ±45°.
+    A load R<sub>L</sub> across the output replaces R by R ∥ R<sub>L</sub>, and where R is the series part it lowers the passband gain
+    to R<sub>L</sub>/(R + R<sub>L</sub>). Far from the passband the gain changes by 20 dB per decade, and the dashed lines are the Bode asymptotes.
+</p>
+
+<div class="input-row">
+    <label>
+        Parts
+        <select @bind="UsesInductorChoice" @bind:after="Calculate">
+            <option value="false">RC</option>
+            <option value="true">RL</option>
+        </select>
+    </label>
+    <label>
+        Type
+        <select @bind="filterType" @bind:after="Calculate">
+            <option value="@FilterType.LowPass">Low-pass</option>
+            <option value="@FilterType.HighPass">High-pass</option>
+        </select>
+    </label>
+    <label>
+        Given
+        <select @bind="FromCornerChoice" @bind:after="Calculate">
+            <option value="false">R and @(usesInductor ? "L" : "C")</option>
+            <option value="true">Corner frequency and R</option>
+        </select>
+    </label>
+</div>
+
+<pre class="schematic">@Schematic</pre>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Resistance R
+            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    </span>
+    @if (fromCorner)
+    {
+        <span class="value-unit">
+            <label>
+                <SubscriptText Text="Corner frequency f_c" />
+                <input inputmode="decimal" @bind="cornerText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Frequency" @bind-Value="cornerUnit" @bind-Value:after="Calculate" />
+        </span>
+        <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
+    }
+    else if (usesInductor)
+    {
+        <span class="value-unit">
+            <label>
+                Inductance L
+                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Capacitance C
+                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Frequency f (optional)
+            <input inputmode="decimal" @bind="checkText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Frequency" @bind-Value="checkUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Load resistance R_L (optional)" />
+            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Resistance" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Filter" Rows="filterRows" />
+            @if (checkRows.Count > 0)
+            {
+                <ResultGroup Title="At f" Rows="checkRows" />
+            }
+        </div>
+        <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+        @if (gainScale is not null && phaseScale is not null)
+        {
+            <FrequencyPlot Scale="gainScale" ValueUnit="dB" ValueGridLines="gainGridLines" Curves="gainCurves" Markers="markers"
+                           Dot="gainDot" DotLabel="At f" Description="Gain of the filter in dB over the frequency." />
+            <FrequencyPlot Scale="phaseScale" ValueUnit="°" ValueGridLines="phaseGridLines" Curves="phaseCurves" Markers="markers"
+                           Dot="phaseDot" DotLabel="At f" Description="Phase of the filter in degrees over the frequency." />
+        }
+    </div>
+}
+
+@code {
+    private const int DecadesAroundCorner = 3;
+
+    private bool usesInductor;
+    private string UsesInductorChoice { get => ToChoice(usesInductor); set => usesInductor = value == "true"; }
+    private FilterType filterType = FilterType.LowPass;
+    private bool fromCorner;
+    private string FromCornerChoice { get => ToChoice(fromCorner); set => fromCorner = value == "true"; }
+    private string resistanceText = "1";
+    private string resistanceUnit = "kΩ";
+    private string capacitanceText = "100";
+    private string capacitanceUnit = "nF";
+    private string inductanceText = "10";
+    private string inductanceUnit = "mH";
+    private string cornerText = "1";
+    private string cornerUnit = "kHz";
+    private ESeries series = ESeries.E12;
+    private string checkText = "10";
+    private string checkUnit = "kHz";
+    private string loadText = "";
+    private string loadUnit = "kΩ";
+
+    // The load as read in the last calculation. It sets the formula line and the schematic.
+    private bool hasLoad;
+    private double passbandGain = 1;
+
+    private List<ResultRow> filterRows = [];
+    private List<ResultRow> checkRows = [];
+    private FrequencyChartScale? gainScale;
+    private FrequencyChartScale? phaseScale;
+    private IReadOnlyList<ChartGridLine> gainGridLines = [];
+    private IReadOnlyList<ChartGridLine> phaseGridLines = [];
+    private List<ChartCurve> gainCurves = [];
+    private List<ChartCurve> phaseCurves = [];
+    private List<ChartMarker> markers = [];
+    private ChartPoint? gainDot;
+    private ChartPoint? phaseDot;
+
+    private FilterParts Parts => usesInductor ? FilterParts.Rl : FilterParts.Rc;
+
+    /// <summary>
+    /// The four circuits: the part in series and the part across the output, with the load R_L beside it if there is one.
+    /// </summary>
+    private string Schematic
+    {
+        get
+        {
+            (string inSeries, string acrossOutput) = (usesInductor, filterType) switch
+            {
+                (false, FilterType.LowPass) => ("R", "C"),
+                (false, FilterType.HighPass) => ("C", "R"),
+                (true, FilterType.LowPass) => ("L", "R"),
+                _ => ("R", "L"),
+            };
+
+            return hasLoad
+                ? $"in ──[ {inSeries} ]──┬─────┬── out\n           [{acrossOutput}]  [R_L]\n            ┴     ┴"
+                : $"in ──[ {inSeries} ]──┬── out\n           [{acrossOutput}]\n            ┴";
+        }
+    }
+
+    /// <summary>
+    /// With a load, f_c uses R ∥ R_L, and K = R_L/(R + R_L) appears where R is the series part.
+    /// </summary>
+    private string Formula
+    {
+        get
+        {
+            bool hasGain = passbandGain < 1;
+            string gain = hasGain ? "K·" : "";
+            string gainDb = hasGain ? "20·lg K " : "";
+            string transfer = filterType == FilterType.LowPass
+                ? $"H = {(hasGain ? "K" : "1")} / (1 + j·f/f_c), |H| in dB = {gainDb}−10·lg(1 + (f/f_c)²)"
+                : $"H = {gain}j·f/f_c / (1 + j·f/f_c), |H| in dB = {gainDb}−10·lg(1 + (f_c/f)²)";
+
+            if (!hasLoad)
+            {
+                return transfer;
+            }
+
+            return hasGain ? $"{transfer}, K = R_L/(R + R_L), f_c with R ∥ R_L" : $"{transfer}, f_c with R ∥ R_L";
+        }
+    }
+
+    protected override void ClearResults()
+    {
+        filterRows = [];
+        checkRows = [];
+        gainScale = null;
+        phaseScale = null;
+        gainCurves = [];
+        phaseCurves = [];
+        markers = [];
+        gainDot = null;
+        phaseDot = null;
+    }
+
+    protected override void Compute()
+    {
+        hasLoad = false;
+        passbandGain = 1;
+
+        if (!InputReader.TryReadPositive(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage))
+        {
+            return;
+        }
+
+        double? load = ReadLoad();
+        hasLoad = load is not null;
+        passbandGain = FirstOrderFilter.PassbandGain(Parts, filterType, resistance, load);
+
+        // The source sees R ∥ R_L (Thévenin), so this resistance sets τ in both modes.
+        double loadedResistance = FirstOrderFilter.LoadedResistanceOhm(resistance, load);
+        double? corner = fromCorner ? DesignPart(loadedResistance) : AnalyzeParts(loadedResistance);
+
+        if (corner is not double cornerHz || !CheckFinite(cornerHz))
+        {
+            return;
+        }
+
+        double timeConstant = 1 / (2 * Math.PI * cornerHz);
+        filterRows.Add(ResultRow.WithPrefix(timeConstant, "s", "τ"));
+
+        if (hasLoad)
+        {
+            filterRows.Add(ResultRow.WithPrefix(loadedResistance, "Ω", "R ∥ R_L"));
+            filterRows.Add(ResultRow.InDecibel(Decibel.FromAmplitudeRatio(passbandGain), "dB", "Passband gain"));
+        }
+
+        double? checkHz = ReadCheckFrequency();
+
+        if (checkHz is double frequency)
+        {
+            Complex transfer = FirstOrderFilter.Transfer(filterType, frequency, cornerHz, passbandGain);
+            checkRows =
+            [
+                ResultRow.InDecibel(FirstOrderFilter.GainDb(filterType, frequency, cornerHz, passbandGain), "dB", "Gain", mark: RowMark.Result),
+                ResultRow.Linear(transfer.Magnitude, "", "|H|"),
+                ResultRow.Angle(FirstOrderFilter.PhaseDegree(filterType, frequency, cornerHz), "φ"),
+            ];
+        }
+
+        DrawCharts(cornerHz, checkHz);
+    }
+
+    /// <summary>
+    /// The optional load across the output. An unreadable value leaves the load out with a warning.
+    /// </summary>
+    private double? ReadLoad()
+    {
+        if (!InputReader.TryReadOptionalPositive(loadText, loadUnit, UnitOption.Resistance, "load resistance", out double? load, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the load"));
+            return null;
+        }
+
+        return load;
+    }
+
+    /// <summary>
+    /// R and C (or L) are given. Returns the corner they give. With a load, R is already R ∥ R_L.
+    /// </summary>
+    private double? AnalyzeParts(double resistance)
+    {
+        if (usesInductor)
+        {
+            if (!InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out double inductance, out errorMessage))
+            {
+                return null;
+            }
+
+            double corner = FirstOrderFilter.CornerFromRl(resistance, inductance);
+            filterRows.Add(ResultRow.WithPrefix(corner, "Hz", "f_c", mark: RowMark.Result));
+            return corner;
+        }
+
+        if (!InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+        {
+            return null;
+        }
+
+        double rcCorner = FirstOrderFilter.CornerFromRc(resistance, capacitance);
+        filterRows.Add(ResultRow.WithPrefix(rcCorner, "Hz", "f_c", mark: RowMark.Result));
+        return rcCorner;
+    }
+
+    /// <summary>
+    /// f_c and R are given. Shows the exact C or L, the nearest standard value and the corner it really gives,
+    /// and returns that real corner, so the plot shows the filter that is built. With a load, R is already R ∥ R_L.
+    /// </summary>
+    private double? DesignPart(double resistance)
+    {
+        if (!InputReader.TryReadPositive(cornerText, cornerUnit, UnitOption.Frequency, "corner frequency", out double wantedHz, out errorMessage))
+        {
+            return null;
+        }
+
+        string symbol = usesInductor ? "L" : "C";
+        string unit = usesInductor ? "H" : "F";
+        double exact = usesInductor
+            ? FirstOrderFilter.InductanceForCorner(wantedHz, resistance)
+            : FirstOrderFilter.CapacitanceForCorner(wantedHz, resistance);
+        double standard = StandardValue.Nearest(exact, series);
+        double realCorner = usesInductor
+            ? FirstOrderFilter.CornerFromRl(resistance, standard)
+            : FirstOrderFilter.CornerFromRc(resistance, standard);
+
+        filterRows.Add(ResultRow.WithPrefix(exact, unit, $"{symbol} exact"));
+        filterRows.Add(ResultRow.WithPrefix(standard, unit, $"{symbol} {series}", mark: RowMark.Result));
+        filterRows.Add(ResultRow.WithPrefix(realCorner, "Hz", $"f_c with {series}"));
+
+        return realCorner;
+    }
+
+    private double? ReadCheckFrequency()
+    {
+        if (!InputReader.TryReadOptionalPositive(checkText, checkUnit, UnitOption.Frequency, "frequency", out double? frequency, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the gain and the phase at f"));
+            return null;
+        }
+
+        return frequency;
+    }
+
+    /// <summary>
+    /// Gain and phase over three decades on both sides of the corner, with the straight-line asymptotes:
+    /// 20·lg K (0 dB without a load) and 20 dB per decade for the gain, and for the phase the usual three pieces with the slope of
+    /// 45° per decade between f_c/10 and 10·f_c.
+    /// </summary>
+    private void DrawCharts(double cornerHz, double? checkHz)
+    {
+        double centerDecade = Math.Round(Math.Log10(cornerHz));
+
+        if (Math.Abs(centerDecade) > 290)
+        {
+            return;
+        }
+
+        double lowest = centerDecade - DecadesAroundCorner;
+        double highest = centerDecade + DecadesAroundCorner;
+
+        // A load lowers the whole curve by 20·lg K, so the axis moves down with it in steps of 10 dB.
+        double offsetDb = Decibel.FromAmplitudeRatio(passbandGain);
+        gainScale = new FrequencyChartScale(lowest, highest, 10 * Math.Floor((offsetDb - 60) / 10), 10 * Math.Ceiling(offsetDb / 10) + 10);
+        phaseScale = filterType == FilterType.LowPass
+            ? new FrequencyChartScale(lowest, highest, -90, 0)
+            : new FrequencyChartScale(lowest, highest, 0, 90);
+        gainGridLines = gainScale.LinearGridLines(10);
+        phaseGridLines = phaseScale.LinearGridLines(15);
+
+        const int pointsPerDecade = 40;
+        var gainPoints = new List<ChartPoint>();
+        var phasePoints = new List<ChartPoint>();
+
+        for (int index = 0; index <= 2 * DecadesAroundCorner * pointsPerDecade; index++)
+        {
+            double frequency = Math.Pow(10, lowest + (double)index / pointsPerDecade);
+            gainPoints.Add(new ChartPoint(frequency, FirstOrderFilter.GainDb(filterType, frequency, cornerHz, passbandGain)));
+            phasePoints.Add(new ChartPoint(frequency, FirstOrderFilter.PhaseDegree(filterType, frequency, cornerHz)));
+        }
+
+        double lowEnd = Math.Pow(10, lowest);
+        double highEnd = Math.Pow(10, highest);
+        bool isLowPass = filterType == FilterType.LowPass;
+
+        List<ChartPoint> gainAsymptote = isLowPass
+            ? [new(lowEnd, offsetDb), new(cornerHz, offsetDb), new(highEnd, offsetDb - 20 * Math.Log10(highEnd / cornerHz))]
+            : [new(lowEnd, offsetDb - 20 * Math.Log10(cornerHz / lowEnd)), new(cornerHz, offsetDb), new(highEnd, offsetDb)];
+
+        double start = isLowPass ? 0 : 90;
+        double end = isLowPass ? -90 : 0;
+        List<ChartPoint> phaseAsymptote =
+        [
+            new(lowEnd, start), new(cornerHz / 10, start), new(cornerHz * 10, end), new(highEnd, end),
+        ];
+
+        gainCurves = [new ChartCurve("Gain", gainPoints), new ChartCurve("Asymptote", gainAsymptote, CurveStyle.Dashed)];
+        phaseCurves = [new ChartCurve("Phase", phasePoints), new ChartCurve("Asymptote", phaseAsymptote, CurveStyle.Dashed)];
+        markers = [new ChartMarker(cornerHz, "f_c")];
+
+        if (checkHz is double frequencyHz)
+        {
+            gainDot = new ChartPoint(frequencyHz, FirstOrderFilter.GainDb(filterType, frequencyHz, cornerHz, passbandGain));
+            phaseDot = new ChartPoint(frequencyHz, FirstOrderFilter.PhaseDegree(filterType, frequencyHz, cornerHz));
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["parts"] = usesInductor ? "RL" : "RC",
+        ["type"] = filterType.ToString(),
+        ["fromCorner"] = ShareValues.FromBool(fromCorner),
+        ["resistance"] = resistanceText,
+        ["resistanceUnit"] = resistanceUnit,
+        ["capacitance"] = capacitanceText,
+        ["capacitanceUnit"] = capacitanceUnit,
+        ["inductance"] = inductanceText,
+        ["inductanceUnit"] = inductanceUnit,
+        ["cornerFrequency"] = cornerText,
+        ["cornerFrequencyUnit"] = cornerUnit,
+        ["series"] = series.ToString(),
+        ["frequency"] = checkText,
+        ["frequencyUnit"] = checkUnit,
+        ["loadResistance"] = loadText,
+        ["loadResistanceUnit"] = loadUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        usesInductor = values.GetOneOf("parts", usesInductor ? "RL" : "RC", ["RC", "RL"]) == "RL";
+        filterType = values.GetEnum("type", filterType);
+        fromCorner = values.GetBool("fromCorner", fromCorner);
+        resistanceText = values.Get("resistance", resistanceText);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        capacitanceText = values.Get("capacitance", capacitanceText);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        inductanceText = values.Get("inductance", inductanceText);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        cornerText = values.Get("cornerFrequency", cornerText);
+        cornerUnit = values.GetUnit("cornerFrequencyUnit", cornerUnit, UnitOption.Frequency);
+        series = values.GetEnum("series", series);
+        checkText = values.Get("frequency", checkText);
+        checkUnit = values.GetUnit("frequencyUnit", checkUnit, UnitOption.Frequency);
+        loadText = values.Get("loadResistance", loadText);
+        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, UnitOption.Resistance);
+    }
+}

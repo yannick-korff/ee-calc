@@ -1,0 +1,236 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the steady-state heat path of a power semiconductor (junction → case → heat sink → ambient)
+    like resistors in series: ΔT = P·R<sub>th</sub>. R<sub>thJC</sub> comes from the data sheet, R<sub>thCS</sub> from the pad or
+    paste (about 0.1–1 K/W) and R<sub>thSA</sub> from the heat sink.
+</p>
+
+<div class="input-row">
+    <label>
+        Power loss P (W)
+        <input inputmode="decimal" @bind="powerText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Ambient temperature T_a (°C)" />
+        <input inputmode="decimal" @bind="ambientText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Maximum junction temperature T_jmax (°C)" />
+        <input inputmode="decimal" @bind="maximumText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Heat sink
+        <select @bind="HeatSinkChoice" @bind:after="Calculate">
+            <option value="true">With</option>
+            <option value="false">Without</option>
+        </select>
+    </label>
+    @if (heatSink)
+    {
+        <label>
+            <SubscriptText Text="Junction to case R_thJC (K/W)" />
+            <input inputmode="decimal" @bind="junctionCaseText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <label>
+            <SubscriptText Text="Case to sink R_thCS (K/W)" />
+            <input inputmode="decimal" @bind="caseSinkText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <label>
+            <SubscriptText Text="Sink to ambient R_thSA (K/W)" />
+            <input inputmode="decimal" @bind="sinkAmbientText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            <SubscriptText Text="Junction to ambient R_thJA (K/W)" />
+            <input inputmode="decimal" @bind="junctionAmbientText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Temperatures" Rows="temperatureRows" />
+            <ResultGroup Title="Limits" Rows="limitRows" />
+        </div>
+        @if (heatSink)
+        {
+            <p class="formula">
+                T<sub>j</sub> = T<sub>a</sub> + P·(R<sub>thJC</sub> + R<sub>thCS</sub> + R<sub>thSA</sub>),
+                R<sub>thSA,max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/P − R<sub>thJC</sub> − R<sub>thCS</sub>
+            </p>
+        }
+        else
+        {
+            <p class="formula">
+                T<sub>j</sub> = T<sub>a</sub> + P·R<sub>thJA</sub>, P<sub>max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/R<sub>thJA</sub>
+            </p>
+        }
+    </div>
+}
+
+@code {
+    private string powerText = "15";
+    private string ambientText = "40";
+    private string maximumText = "150";
+    private string junctionCaseText = "1.5";
+    private string caseSinkText = "0.5";
+    private string sinkAmbientText = "4";
+
+    /// <summary>
+    /// Without a heat sink the data sheet gives the whole path as R_thJA, so the case and the sink have no own temperature.
+    /// </summary>
+    private bool heatSink = true;
+    private string HeatSinkChoice { get => ToChoice(heatSink); set => heatSink = value == "true"; }
+    private string junctionAmbientText = "62";
+
+    private List<ResultRow> temperatureRows = [];
+    private List<ResultRow> limitRows = [];
+
+    protected override void ClearResults()
+    {
+        temperatureRows = [];
+        limitRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(powerText, "power loss P", out double powerWatt, out errorMessage)
+            || !InputReader.TryReadNumber(ambientText, "ambient temperature", out double ambientCelsius, out errorMessage)
+            || !InputReader.TryReadNumber(maximumText, "maximum junction temperature", out double maximumCelsius, out errorMessage))
+        {
+            return;
+        }
+
+        if (!heatSink)
+        {
+            ComputeWithoutHeatSink(powerWatt, ambientCelsius, maximumCelsius);
+            return;
+        }
+
+        if (!InputReader.TryReadNotNegative(junctionCaseText, "thermal resistance from junction to case", out double junctionCase, out errorMessage)
+            || !InputReader.TryReadNotNegative(caseSinkText, "thermal resistance from case to sink", out double caseSink, out errorMessage)
+            || !InputReader.TryReadNotNegative(sinkAmbientText, "thermal resistance from sink to ambient", out double sinkAmbient, out errorMessage))
+        {
+            return;
+        }
+
+        if (!(junctionCase + caseSink + sinkAmbient > 0))
+        {
+            errorMessage = "At least one thermal resistance must be greater than zero.";
+            return;
+        }
+
+        var path = new ThermalPath(junctionCase, caseSink, sinkAmbient);
+
+        double junctionCelsius = path.JunctionCelsius(powerWatt, ambientCelsius);
+        double maximumPower = path.MaximumPowerWatt(maximumCelsius, ambientCelsius);
+        double requiredSink = ThermalPath.RequiredSinkKelvinPerWatt(powerWatt, maximumCelsius, ambientCelsius, junctionCase, caseSink);
+
+        if (!CheckFinite(junctionCelsius, maximumPower, requiredSink))
+        {
+            return;
+        }
+
+        temperatureRows =
+        [
+            ResultRow.Linear(junctionCelsius, "°C", "T_j", mark: RowMark.Result),
+            ResultRow.Linear(path.CaseCelsius(powerWatt, ambientCelsius), "°C", "T_case"),
+            ResultRow.Linear(path.SinkCelsius(powerWatt, ambientCelsius), "°C", "T_sink"),
+            ResultRow.Linear(path.TotalKelvinPerWatt, "K/W", "R_th total"),
+        ];
+
+        limitRows =
+        [
+            ResultRow.Linear(Math.Max(maximumPower, 0), "W", "P_max at T_jmax"),
+            requiredSink > 0
+                ? ResultRow.Linear(requiredSink, "K/W", "R_thSA at most", mark: RowMark.Result)
+                : ResultRow.Text("not possible", "R_thSA at most", mark: RowMark.Result),
+            ResultRow.Linear(maximumCelsius - junctionCelsius, "K", "Margin to T_jmax"),
+        ];
+
+        AddJunctionWarnings(junctionCelsius, ambientCelsius, maximumCelsius);
+
+        if (ambientCelsius < maximumCelsius && requiredSink <= 0)
+        {
+            AddWarning("The thermal resistances from junction to case and from case to sink alone are too high for this power. "
+                + "So even an ideal heat sink cannot keep the junction below its maximum temperature.");
+        }
+    }
+
+    /// <summary>
+    /// The path is R_thJA alone, so only the junction temperature and the power limit are shown.
+    /// </summary>
+    private void ComputeWithoutHeatSink(double powerWatt, double ambientCelsius, double maximumCelsius)
+    {
+        if (!InputReader.TryReadPositive(junctionAmbientText, "thermal resistance from junction to ambient", out double junctionAmbient, out errorMessage))
+        {
+            return;
+        }
+
+        var path = new ThermalPath(junctionAmbient, 0, 0);
+        double junctionCelsius = path.JunctionCelsius(powerWatt, ambientCelsius);
+        double maximumPower = path.MaximumPowerWatt(maximumCelsius, ambientCelsius);
+
+        if (!CheckFinite(junctionCelsius, maximumPower))
+        {
+            return;
+        }
+
+        temperatureRows = [ResultRow.Linear(junctionCelsius, "°C", "T_j", mark: RowMark.Result)];
+
+        limitRows =
+        [
+            ResultRow.Linear(Math.Max(maximumPower, 0), "W", "P_max at T_jmax", mark: RowMark.Result),
+            ResultRow.Linear(maximumCelsius - junctionCelsius, "K", "Margin to T_jmax"),
+        ];
+
+        AddJunctionWarnings(junctionCelsius, ambientCelsius, maximumCelsius);
+    }
+
+    private void AddJunctionWarnings(double junctionCelsius, double ambientCelsius, double maximumCelsius)
+    {
+        if (junctionCelsius > maximumCelsius)
+        {
+            AddWarning("The junction gets hotter than its maximum temperature. So the semiconductor is overloaded at this power.");
+        }
+
+        if (ambientCelsius >= maximumCelsius)
+        {
+            AddWarning("The ambient temperature is at or above the maximum junction temperature. So the semiconductor cannot dissipate any power.");
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["powerLoss"] = powerText,
+        ["ambientTemperature"] = ambientText,
+        ["maximumJunctionTemperature"] = maximumText,
+        ["heatSink"] = ShareValues.FromBool(heatSink),
+        ["junctionToAmbient"] = junctionAmbientText,
+        ["junctionToCase"] = junctionCaseText,
+        ["caseToSink"] = caseSinkText,
+        ["sinkToAmbient"] = sinkAmbientText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        powerText = values.Get("powerLoss", powerText);
+        ambientText = values.Get("ambientTemperature", ambientText);
+        maximumText = values.Get("maximumJunctionTemperature", maximumText);
+        heatSink = values.GetBool("heatSink", heatSink);
+        junctionAmbientText = values.Get("junctionToAmbient", junctionAmbientText);
+        junctionCaseText = values.Get("junctionToCase", junctionCaseText);
+        caseSinkText = values.Get("caseToSink", caseSinkText);
+        sinkAmbientText = values.Get("sinkToAmbient", sinkAmbientText);
+    }
+}

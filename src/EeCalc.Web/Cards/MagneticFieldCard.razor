@@ -1,0 +1,374 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the field strength H of simple current paths (Ampère's law, Biot–Savart) and the flux density B = µ₀·µ<sub>r</sub>·H.
+    µ<sub>r</sub> = 1 holds for air, copper and aluminium. The force between parallel conductors holds for round conductors,
+    and currents in the same direction attract each other.
+    The µ<sub>r</sub> of a core holds for the closed toroid, and an open rod in a solenoid raises B far less (demagnetization).
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        Arrangement
+        <select @bind="arrangement" @bind:after="Calculate">
+            <option value="@Arrangement.StraightConductor">Straight conductor</option>
+            <option value="@Arrangement.ParallelConductors">Parallel conductors</option>
+            <option value="@Arrangement.CircularLoop">Loop, on its axis</option>
+            <option value="@Arrangement.Solenoid">Solenoid, in its centre</option>
+            <option value="@Arrangement.Toroid">Toroid</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            @(arrangement == Arrangement.ParallelConductors ? "Current I₁" : "Current I")
+            <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+@* Each arrangement has its own length fields, so switching it never turns a distance into a coil length. *@
+<div class="input-row">
+    @switch (arrangement)
+    {
+        case Arrangement.StraightConductor:
+            <span class="value-unit">
+                <label>
+                    Distance r
+                    <input inputmode="decimal" @bind="distanceText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="distanceUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Conductor Ø (optional)
+                    <input inputmode="decimal" @bind="conductorDiameterText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="conductorDiameterUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        case Arrangement.ParallelConductors:
+            <span class="value-unit">
+                <label>
+                    Current I₂
+                    <input inputmode="decimal" @bind="secondCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Current" @bind-Value="secondCurrentUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Distance a
+                    <input inputmode="decimal" @bind="spacingText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="spacingUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        case Arrangement.CircularLoop:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <span class="value-unit">
+                <label>
+                    Radius R
+                    <input inputmode="decimal" @bind="loopRadiusText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="loopRadiusUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Axial distance x (optional)
+                    <input inputmode="decimal" @bind="axialDistanceText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="axialDistanceUnit" @bind-Value:after="Calculate" />
+            </span>
+            break;
+        case Arrangement.Solenoid:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <span class="value-unit">
+                <label>
+                    Length l
+                    <input inputmode="decimal" @bind="solenoidLengthText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="solenoidLengthUnit" @bind-Value:after="Calculate" />
+            </span>
+            <span class="value-unit">
+                <label>
+                    Coil Ø D (optional)
+                    <input inputmode="decimal" @bind="solenoidDiameterText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="solenoidDiameterUnit" @bind-Value:after="Calculate" />
+            </span>
+            <label>
+                <SubscriptText Text="Core permeability µ_r" />
+                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+        default:
+            <label>
+                Turns N
+                <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <span class="value-unit">
+                <label>
+                    Mean radius r
+                    <input inputmode="decimal" @bind="toroidRadiusText" @bind:event="oninput" @bind:after="Calculate" />
+                </label>
+                <UnitSelect Units="UnitOption.Length" @bind-Value="toroidRadiusUnit" @bind-Value:after="Calculate" />
+            </span>
+            <label>
+                <SubscriptText Text="Core permeability µ_r" />
+                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            break;
+    }
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Field" Rows="rows" />
+        </div>
+        <p class="formula"><SubscriptText Text="@Formula" /></p>
+    </div>
+}
+
+@code {
+    private enum Arrangement
+    {
+        StraightConductor,
+        ParallelConductors,
+        CircularLoop,
+        Solenoid,
+        Toroid,
+    }
+
+    private Arrangement arrangement = Arrangement.StraightConductor;
+    private string currentText = "100";
+    private string currentUnit = "A";
+    private string secondCurrentText = "100";
+    private string secondCurrentUnit = "A";
+    private string turnsText = "100";
+    private string distanceText = "50";
+    private string distanceUnit = "mm";
+    private string conductorDiameterText = "";
+    private string conductorDiameterUnit = "mm";
+    private string spacingText = "50";
+    private string spacingUnit = "mm";
+    private string loopRadiusText = "50";
+    private string loopRadiusUnit = "mm";
+    private string axialDistanceText = "";
+    private string axialDistanceUnit = "mm";
+    private string solenoidLengthText = "50";
+    private string solenoidLengthUnit = "mm";
+    private string solenoidDiameterText = "";
+    private string solenoidDiameterUnit = "mm";
+    private string toroidRadiusText = "50";
+    private string toroidRadiusUnit = "mm";
+    private string permeabilityText = "1";
+
+    private List<ResultRow> rows = [];
+
+    private string Formula => arrangement switch
+    {
+        Arrangement.StraightConductor => "H = I / (2π·r) outside, H = I·r / (2π·R²) inside, B = µ₀·H",
+        Arrangement.ParallelConductors => "F' = µ₀·I₁·I₂ / (2π·a)",
+        Arrangement.CircularLoop => "H = N·I·R² / (2·√(R² + x²)³), at the center H = N·I / (2R)",
+        Arrangement.Solenoid when !string.IsNullOrWhiteSpace(solenoidDiameterText) => "H = N·I / √(l² + D²) in the centre, B = µ₀·µ_r·H",
+        Arrangement.Solenoid => "H = N·I / l for a long solenoid, B = µ₀·µ_r·H",
+        _ => "H = N·I / (2π·r), B = µ₀·µ_r·H",
+    };
+
+    protected override void ClearResults()
+    {
+        rows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadNumber(currentText, currentUnit, UnitOption.Current, "current", out double currentAmpere, out errorMessage))
+        {
+            return;
+        }
+
+        switch (arrangement)
+        {
+            case Arrangement.StraightConductor:
+                ComputeStraightConductor(currentAmpere);
+                break;
+            case Arrangement.ParallelConductors:
+                ComputeParallelConductors(currentAmpere);
+                break;
+            case Arrangement.CircularLoop:
+                ComputeCircularLoop(currentAmpere);
+                break;
+            default:
+                ComputeCoil(currentAmpere);
+                break;
+        }
+    }
+
+    private void ComputeStraightConductor(double currentAmpere)
+    {
+        if (!InputReader.TryReadPositive(distanceText, distanceUnit, UnitOption.Length, "distance", out double distance, out errorMessage)
+            || !InputReader.TryReadOptionalPositive(conductorDiameterText, conductorDiameterUnit, UnitOption.Length, "conductor diameter", out double? diameter, out errorMessage))
+        {
+            return;
+        }
+
+        double field = MagneticField.StraightConductor(currentAmpere, distance, diameter / 2);
+        AddFieldRows(field, 1);
+
+        if (diameter is double conductorDiameter)
+        {
+            double surfaceField = MagneticField.StraightConductor(currentAmpere, conductorDiameter / 2, conductorDiameter / 2);
+            rows.Add(ResultRow.WithPrefix(MagneticField.FluxDensityTesla(surfaceField, 1), "T", "B at the surface"));
+
+            if (distance < conductorDiameter / 2)
+            {
+                AddWarning("The distance lies inside the conductor, where H rises linearly from the center.");
+            }
+        }
+    }
+
+    private void ComputeParallelConductors(double firstAmpere)
+    {
+        if (!InputReader.TryReadNumber(secondCurrentText, secondCurrentUnit, UnitOption.Current, "current I₂", out double secondAmpere, out errorMessage)
+            || !InputReader.TryReadPositive(spacingText, spacingUnit, UnitOption.Length, "distance", out double distance, out errorMessage))
+        {
+            return;
+        }
+
+        double forcePerLength = MagneticField.ForcePerLengthBetweenConductors(firstAmpere, secondAmpere, distance);
+        double fieldAtSecond = MagneticField.StraightConductor(firstAmpere, distance);
+
+        if (!CheckFinite(forcePerLength))
+        {
+            return;
+        }
+
+        rows =
+        [
+            ResultRow.WithPrefix(Math.Abs(forcePerLength), "N/m", "F'", mark: RowMark.Result),
+            ResultRow.Text(forcePerLength > 0 ? "attraction" : forcePerLength < 0 ? "repulsion" : "none", "Direction"),
+            ResultRow.WithPrefix(MagneticField.FluxDensityTesla(fieldAtSecond, 1), "T", "B of I₁ at I₂"),
+        ];
+    }
+
+    private void ComputeCircularLoop(double currentAmpere)
+    {
+        double axialDistance = 0;
+
+        if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+            || !InputReader.TryReadPositive(loopRadiusText, loopRadiusUnit, UnitOption.Length, "radius", out double radius, out errorMessage)
+            || (!string.IsNullOrWhiteSpace(axialDistanceText)
+                && !InputReader.TryReadNotNegative(axialDistanceText, axialDistanceUnit, UnitOption.Length, "axial distance", out axialDistance, out errorMessage)))
+        {
+            return;
+        }
+
+        AddFieldRows(MagneticField.CircularLoop(currentAmpere, turns, radius, axialDistance), 1);
+        rows.Add(ResultRow.WithPrefix(turns * currentAmpere, "A", "Θ = N·I"));
+    }
+
+    private void ComputeCoil(double currentAmpere)
+    {
+        bool isSolenoid = arrangement == Arrangement.Solenoid;
+        string lengthText = isSolenoid ? solenoidLengthText : toroidRadiusText;
+        string lengthUnit = isSolenoid ? solenoidLengthUnit : toroidRadiusUnit;
+        string lengthName = isSolenoid ? "length" : "mean radius";
+        double? diameter = null;
+
+        // The diameter changes the main result, so a value that cannot be read is an error and not a warning.
+        if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.Length, lengthName, out double length, out errorMessage)
+            || (isSolenoid && !InputReader.TryReadOptionalPositive(solenoidDiameterText, solenoidDiameterUnit, UnitOption.Length, "coil diameter", out diameter, out errorMessage))
+            || !InputReader.TryReadPositive(permeabilityText, "relative permeability µr", out double permeability, out errorMessage))
+        {
+            return;
+        }
+
+        double field = (isSolenoid, diameter) switch
+        {
+            (true, double coilDiameter) => MagneticField.SolenoidCenter(currentAmpere, turns, length, coilDiameter),
+            (true, null) => MagneticField.LongSolenoid(currentAmpere, turns, length),
+            _ => MagneticField.Toroid(currentAmpere, turns, length),
+        };
+
+        AddFieldRows(field, permeability);
+        rows.Add(ResultRow.WithPrefix(turns * currentAmpere, "A", "Θ = N·I"));
+    }
+
+    private void AddFieldRows(double fieldAmperePerMeter, double permeability)
+    {
+        double fluxDensity = MagneticField.FluxDensityTesla(fieldAmperePerMeter, permeability);
+
+        if (!CheckFinite(fieldAmperePerMeter, fluxDensity))
+        {
+            return;
+        }
+
+        rows.Add(ResultRow.WithPrefix(fieldAmperePerMeter, "A/m", "H"));
+        rows.Add(ResultRow.WithPrefix(fluxDensity, "T", "B", mark: RowMark.Result));
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["arrangement"] = arrangement.ToString(),
+        ["current"] = currentText,
+        ["currentUnit"] = currentUnit,
+        ["secondCurrent"] = secondCurrentText,
+        ["secondCurrentUnit"] = secondCurrentUnit,
+        ["turns"] = turnsText,
+        ["distance"] = distanceText,
+        ["distanceUnit"] = distanceUnit,
+        ["conductorDiameter"] = conductorDiameterText,
+        ["conductorDiameterUnit"] = conductorDiameterUnit,
+        ["spacing"] = spacingText,
+        ["spacingUnit"] = spacingUnit,
+        ["loopRadius"] = loopRadiusText,
+        ["loopRadiusUnit"] = loopRadiusUnit,
+        ["axialDistance"] = axialDistanceText,
+        ["axialDistanceUnit"] = axialDistanceUnit,
+        ["solenoidLength"] = solenoidLengthText,
+        ["solenoidLengthUnit"] = solenoidLengthUnit,
+        ["solenoidDiameter"] = solenoidDiameterText,
+        ["solenoidDiameterUnit"] = solenoidDiameterUnit,
+        ["toroidRadius"] = toroidRadiusText,
+        ["toroidRadiusUnit"] = toroidRadiusUnit,
+        ["permeability"] = permeabilityText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        arrangement = values.GetEnum("arrangement", arrangement);
+        currentText = values.Get("current", currentText);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        secondCurrentText = values.Get("secondCurrent", secondCurrentText);
+        secondCurrentUnit = values.GetUnit("secondCurrentUnit", secondCurrentUnit, UnitOption.Current);
+        turnsText = values.Get("turns", turnsText);
+        distanceText = values.Get("distance", distanceText);
+        distanceUnit = values.GetUnit("distanceUnit", distanceUnit, UnitOption.Length);
+        conductorDiameterText = values.Get("conductorDiameter", conductorDiameterText);
+        conductorDiameterUnit = values.GetUnit("conductorDiameterUnit", conductorDiameterUnit, UnitOption.Length);
+        spacingText = values.Get("spacing", spacingText);
+        spacingUnit = values.GetUnit("spacingUnit", spacingUnit, UnitOption.Length);
+        loopRadiusText = values.Get("loopRadius", loopRadiusText);
+        loopRadiusUnit = values.GetUnit("loopRadiusUnit", loopRadiusUnit, UnitOption.Length);
+        axialDistanceText = values.Get("axialDistance", axialDistanceText);
+        axialDistanceUnit = values.GetUnit("axialDistanceUnit", axialDistanceUnit, UnitOption.Length);
+        solenoidLengthText = values.Get("solenoidLength", solenoidLengthText);
+        solenoidLengthUnit = values.GetUnit("solenoidLengthUnit", solenoidLengthUnit, UnitOption.Length);
+        solenoidDiameterText = values.Get("solenoidDiameter", solenoidDiameterText);
+        solenoidDiameterUnit = values.GetUnit("solenoidDiameterUnit", solenoidDiameterUnit, UnitOption.Length);
+        toroidRadiusText = values.Get("toroidRadius", toroidRadiusText);
+        toroidRadiusUnit = values.GetUnit("toroidRadiusUnit", toroidRadiusUnit, UnitOption.Length);
+        permeabilityText = values.Get("permeability", permeabilityText);
+    }
+}

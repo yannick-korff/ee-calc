@@ -1,0 +1,22 @@
+@*
+    Shows a text like "Corner f_c" with the index lowered (see Subscript).
+    The span keeps the text and its index together, also in a label, which lays out its children as a column.
+*@
+<span>
+    @foreach ((string text, bool isSubscript) in Subscript.Split(Text))
+    {
+        @if (isSubscript)
+        {
+            <sub>@text</sub>
+        }
+        else
+        {
+            @text
+        }
+    }
+</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

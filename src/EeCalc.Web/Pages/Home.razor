@@ -1,0 +1,238 @@
+@page "/"
+@implements IDisposable
+@inject CardNavigator Navigator
+@inject NavigationManager Navigation
+
+@* No PageTitle here: CardNavigator sets the title together with the address, and index.html holds the title of the home page. *@
+
+@* Tells a screen reader that a link was copied. *@
+<p class="visually-hidden" role="status">@announcement</p>
+
+@*
+    Every card sits in a slot with its own ID, so it can be linked as …/#voltage-drop.
+    Pinned cards come first. @key keeps each card with its inputs when it moves to the top.
+    tabindex="-1" lets a jump give the slot the focus, without adding it to the Tab order.
+
+    The frame and the heading of a card are drawn here, with the title from the catalog.
+    So the search, the buttons and the heading always use the same title, and a card
+    component only contains its inputs and results.
+*@
+@foreach (CardEntry entry in Navigator.OrderedEntries)
+{
+    bool isPinned = Navigator.IsPinned(entry.Id);
+
+    @*
+        A click anywhere into the card selects it. The buttons at the top right select it in their own handlers,
+        so the order is clear: the link is copied first, because Safari only allows that directly after the click.
+    *@
+    <div class="@SlotClass(entry)" id="@entry.Id" data-group="@entry.Group"
+         tabindex="-1" @key="entry.Id" @onclick="() => Navigator.SelectAsync(entry.Id)">
+        <div class="card-tools" @onclick:stopPropagation="true">
+            @* The names for screen readers contain the card, because every card has the same three buttons. *@
+            <button class="card-tool" title="Copy the link to this calculator"
+                    aria-label="Copy link to @entry.Title"
+                    @onclick="() => CopyLink(entry, withInputs: false)">
+                @(IsCopied(entry, withInputs: false) ? "copied" : "link")
+            </button>
+
+            @if (IsShareable(entry))
+            {
+                <button class="card-tool" title="Copy a link with all inputs, so others see the same calculation"
+                        aria-label="Share @entry.Title with all inputs"
+                        @onclick="() => CopyLink(entry, withInputs: true)">
+                    @(IsCopied(entry, withInputs: true) ? "copied" : "share")
+                </button>
+            }
+
+            <button class="@(isPinned ? "card-tool pinned" : "card-tool")"
+                    title="@(isPinned ? "Unpin this card" : "Pin this card to the top")"
+                    aria-label="Pin @entry.Title to the top" aria-pressed="@(isPinned ? "true" : "false")"
+                    @onclick="() => TogglePin(entry)">
+                @(isPinned ? "★" : "☆")
+            </button>
+        </div>
+
+        <section class="card" aria-labelledby="@($"{entry.Id}-title")">
+            <h2 id="@($"{entry.Id}-title")">@entry.Title</h2>
+
+            @* If a card fails anyway, only this card shows an error, and the rest of the page keeps working. *@
+            <ErrorBoundary>
+                <ChildContent>
+                    <DynamicComponent Type="entry.ComponentType" @ref="cards[entry.Id]" />
+                </ChildContent>
+                <ErrorContent>
+                    <p class="message">This calculator ran into an error. Please reload the page.</p>
+                </ErrorContent>
+            </ErrorBoundary>
+        </section>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// The rendered cards by their ID, so the page can read and set their inputs.
+    /// </summary>
+    private readonly Dictionary<string, DynamicComponent> cards = [];
+
+    /// <summary>
+    /// The button that just copied a link, so it shows "copied" for a moment.
+    /// </summary>
+    private (string Id, bool WithInputs)? copied;
+
+    /// <summary>
+    /// Counts the copies, so the timer of an earlier copy does not end the "copied" of a later one.
+    /// </summary>
+    private int copyCount;
+
+    /// <summary>
+    /// The text for screen readers after a copy, for example "Link to Resonant circuit copied".
+    /// </summary>
+    private string announcement = "";
+
+    protected override void OnInitialized()
+    {
+        Navigator.SelectedCardChanged += OnSelectedCardChanged;
+
+        // A link pasted into a tab where the page is already open only changes the part after the #,
+        // so the page does not load again. The card is opened here instead.
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        await Navigator.LoadPinsAsync();
+        StateHasChanged();
+
+        await OpenLinkedCard(Navigation.Uri, waitForLayout: true);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        InvokeAsync(() => OpenLinkedCard(args.Location, waitForLayout: false));
+    }
+
+    /// <summary>
+    /// Opens the card of a link like …/#voltage-drop. A shared link like …/#voltage-drop?system=ThreePhase also
+    /// fills in the inputs. Like every selected card, the card is then named in the address as …/#voltage-drop.
+    /// </summary>
+    /// <param name="waitForLayout">
+    /// True at the start: the browser tried to scroll to the card before it was rendered,
+    /// and the masonry layout needs a moment to place the cards.
+    /// </param>
+    private async Task OpenLinkedCard(string address, bool waitForLayout)
+    {
+        // The address comes from the start or from a navigation. NavigationManager.Uri does not see the
+        // addresses that CardNavigator sets itself, so it is only read at these two moments.
+        (string? cardId, string? inputs) = CardLink.Read(address);
+
+        if (cardId is null || !cards.TryGetValue(cardId, out DynamicComponent? component))
+        {
+            return;
+        }
+
+        if (inputs is not null && component.Instance is IShareableCard card)
+        {
+            card.LoadInputs(ShareValues.Parse(inputs));
+        }
+
+        if (waitForLayout)
+        {
+            int jumpsBefore = Navigator.JumpCount;
+            await Task.Delay(300);
+
+            bool hasUserJumpedMeanwhile = Navigator.JumpCount != jumpsBefore;
+
+            if (hasUserJumpedMeanwhile)
+            {
+                return;
+            }
+        }
+
+        await Navigator.JumpToAsync(cardId);
+    }
+
+    /// <summary>
+    /// "card-slot", with "wide" for a tall card that takes two columns and "selected" for the selected card.
+    /// </summary>
+    private string SlotClass(CardEntry entry)
+    {
+        string slotClass = "card-slot";
+
+        if (entry.IsWide)
+        {
+            slotClass += " wide";
+        }
+
+        if (Navigator.SelectedCard == entry)
+        {
+            slotClass += " selected";
+        }
+
+        return slotClass;
+    }
+
+    private void OnSelectedCardChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        Navigation.LocationChanged -= OnLocationChanged;
+        Navigator.SelectedCardChanged -= OnSelectedCardChanged;
+    }
+
+    private static bool IsShareable(CardEntry entry) => entry.ComponentType.IsAssignableTo(typeof(IShareableCard));
+
+    private bool IsCopied(CardEntry entry, bool withInputs) => copied == (entry.Id, withInputs);
+
+    /// <summary>
+    /// Pins or unpins the card and selects it, so it stays green when it moves to the top.
+    /// </summary>
+    private async Task TogglePin(CardEntry entry)
+    {
+        await Navigator.SelectAsync(entry.Id);
+        await Navigator.TogglePinAsync(entry.Id);
+    }
+
+    private async Task CopyLink(CardEntry entry, bool withInputs)
+    {
+        ShareValues? inputs = null;
+
+        if (withInputs && cards[entry.Id].Instance is IShareableCard card)
+        {
+            inputs = card.SaveInputs();
+        }
+
+        bool isCopied = await Navigator.CopyLinkAsync(CardLink.Hash(entry.Id, inputs));
+        await Navigator.SelectAsync(entry.Id);
+
+        if (isCopied)
+        {
+            await ShowCopied(entry, withInputs);
+        }
+    }
+
+    /// <summary>
+    /// Shows "copied" on the button for a moment and tells a screen reader.
+    /// </summary>
+    private async Task ShowCopied(CardEntry entry, bool withInputs)
+    {
+        copied = (entry.Id, withInputs);
+        announcement = withInputs ? $"Link to {entry.Title} with all inputs copied" : $"Link to {entry.Title} copied";
+        int thisCopy = ++copyCount;
+        StateHasChanged();
+
+        await Task.Delay(1200);
+
+        if (thisCopy == copyCount)
+        {
+            copied = null;
+        }
+    }
+}

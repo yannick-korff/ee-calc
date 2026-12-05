@@ -1,0 +1,331 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card combines up to six resistors, inductors or capacitors in series or in parallel.
+    A total voltage (series) or current (parallel) is split among the parts, and a target gives the one missing part.
+    Inductors are taken without mutual coupling.
+    For C in series and L in parallel, the split holds for AC and for parts that start uncharged or without current.
+</p>
+
+<div class="input-row">
+    <label>
+        Parts
+        <select @bind="kind" @bind:after="ChangeKind">
+            <option value="@ComponentKind.Resistor">Resistors</option>
+            <option value="@ComponentKind.Inductor">Inductors</option>
+            <option value="@ComponentKind.Capacitor">Capacitors</option>
+        </select>
+    </label>
+    <label>
+        Connection
+        <select @bind="IsParallelChoice" @bind:after="Calculate">
+            <option value="false">Series</option>
+            <option value="true">Parallel</option>
+        </select>
+    </label>
+    <UnitSelect Units="Units" @bind-Value="unit" @bind-Value:after="Calculate" />
+</div>
+
+<div class="input-row">
+    @for (int index = 0; index < PartCount; index++)
+    {
+        int part = index;
+        <label>
+            @($"{Symbol}{part + 1}")
+            <input inputmode="decimal" value="@partTexts[part]" @oninput="args => ChangePart(part, args)" />
+        </label>
+    }
+</div>
+
+<div class="input-row">
+    @if (isParallel)
+    {
+        <span class="value-unit">
+            <label>
+                Total current I (optional)
+                <input inputmode="decimal" @bind="totalCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="totalCurrentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <span class="value-unit">
+            <label>
+                Total voltage U (optional)
+                <input inputmode="decimal" @bind="totalVoltageText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Voltage" @bind-Value="totalVoltageUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    <label>
+        @($"Target {Symbol} (optional)")
+        <input inputmode="decimal" @bind="targetText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Total" Rows="totalRows" />
+            @if (shareRows.Count > 0)
+            {
+                <ResultGroup Title="@shareTitle" Rows="shareRows" />
+            }
+        </div>
+        <p class="formula">@Formula</p>
+    </div>
+}
+
+@code {
+    private const int PartCount = 6;
+
+    private ComponentKind kind = ComponentKind.Resistor;
+    private bool isParallel;
+    private string IsParallelChoice { get => ToChoice(isParallel); set => isParallel = value == "true"; }
+    private string unit = "Ω";
+    private readonly string[] partTexts = ["100", "220", "470", "", "", ""];
+    // Series splits a voltage and parallel splits a current. Each keeps its own field, so switching never reads 12 V as 12 A.
+    private string totalVoltageText = "12";
+    private string totalVoltageUnit = "V";
+    private string totalCurrentText = "100";
+    private string totalCurrentUnit = "mA";
+    private string targetText = "";
+
+    private List<ResultRow> totalRows = [];
+    private List<ResultRow> shareRows = [];
+
+    /// <summary>
+    /// Set with the shares, so stale results keep the title of the connection they were calculated for.
+    /// </summary>
+    private string shareTitle = "";
+
+    private UnitOption[] Units => kind switch
+    {
+        ComponentKind.Inductor => UnitOption.Inductance,
+        ComponentKind.Capacitor => UnitOption.Capacitance,
+        _ => UnitOption.Resistance,
+    };
+
+    private string Symbol => kind switch
+    {
+        ComponentKind.Inductor => "L",
+        ComponentKind.Capacitor => "C",
+        _ => "R",
+    };
+
+    private string BaseUnit => kind switch
+    {
+        ComponentKind.Inductor => "H",
+        ComponentKind.Capacitor => "F",
+        _ => "Ω",
+    };
+
+    /// <summary>
+    /// R and L add in series. C adds in parallel.
+    /// </summary>
+    private string Formula
+    {
+        get
+        {
+            bool adds = isParallel == (kind == ComponentKind.Capacitor);
+            return adds
+                ? $"{Symbol} = {Symbol}1 + {Symbol}2 + …"
+                : $"1/{Symbol} = 1/{Symbol}1 + 1/{Symbol}2 + …";
+        }
+    }
+
+    private void ChangeKind()
+    {
+        unit = kind switch
+        {
+            ComponentKind.Inductor => "mH",
+            ComponentKind.Capacitor => "µF",
+            _ => "Ω",
+        };
+
+        Calculate();
+    }
+
+    private void ChangePart(int index, ChangeEventArgs args)
+    {
+        partTexts[index] = args.Value?.ToString() ?? "";
+        Calculate();
+    }
+
+    protected override void ClearResults()
+    {
+        totalRows = [];
+        shareRows = [];
+    }
+
+    protected override void Compute()
+    {
+        var values = new List<double>();
+        var numbers = new List<int>();
+
+        for (int index = 0; index < PartCount; index++)
+        {
+            if (string.IsNullOrWhiteSpace(partTexts[index]))
+            {
+                continue;
+            }
+
+            if (!InputReader.TryReadPositive(partTexts[index], unit, Units, $"{Symbol}{index + 1}", out double value, out errorMessage, "Leave the field empty to skip the part."))
+            {
+                return;
+            }
+
+            values.Add(value);
+            numbers.Add(index + 1);
+        }
+
+        if (values.Count == 0)
+        {
+            errorMessage = "Enter at least one part.";
+            return;
+        }
+
+        double total = isParallel ? SeriesParallel.Parallel(kind, values) : SeriesParallel.Series(kind, values);
+        totalRows = [ResultRow.WithPrefix(total, BaseUnit, Symbol, mark: RowMark.Result)];
+
+        AddShares(values, numbers);
+        AddMissingPart(values, total);
+    }
+
+    /// <summary>
+    /// In series, the voltage splits in proportion to R, L or 1/C. In parallel, the current splits in proportion to 1/R, 1/L or C.
+    /// </summary>
+    private void AddShares(List<double> values, List<int> numbers)
+    {
+        string sourceText = isParallel ? totalCurrentText : totalVoltageText;
+
+        if (string.IsNullOrWhiteSpace(sourceText))
+        {
+            return;
+        }
+
+        double source;
+        string? message;
+        bool isRead = isParallel
+            ? InputReader.TryReadNumber(sourceText, totalCurrentUnit, UnitOption.Current, "total current", out source, out message)
+            : InputReader.TryReadNumber(sourceText, totalVoltageUnit, UnitOption.Voltage, "total voltage", out source, out message);
+
+        if (!isRead)
+        {
+            AddWarning(OptionalInputWarning.For(message!, isParallel ? "the currents of the parts" : "the voltages of the parts"));
+            return;
+        }
+
+        shareTitle = isParallel ? "Currents" : "Voltages";
+
+        IReadOnlyList<double> shares = isParallel
+            ? SeriesParallel.ParallelCurrents(kind, values, source)
+            : SeriesParallel.SeriesVoltages(kind, values, source);
+
+        string shareSymbol = isParallel ? "I" : "U";
+        string shareUnit = isParallel ? "A" : "V";
+
+        for (int index = 0; index < shares.Count; index++)
+        {
+            shareRows.Add(ResultRow.WithPrefix(shares[index], shareUnit, $"{shareSymbol}{numbers[index]}"));
+        }
+
+        // The power only exists for resistors. L and C only store energy.
+        if (kind == ComponentKind.Resistor)
+        {
+            double total = isParallel ? SeriesParallel.Parallel(kind, values) : SeriesParallel.Series(kind, values);
+            double power = isParallel ? source * source * total : source * source / total;
+
+            if (CheckFinite(power))
+            {
+                totalRows.Add(ResultRow.WithPrefix(power, "W", "P total"));
+            }
+        }
+    }
+
+    private void AddMissingPart(List<double> values, double total)
+    {
+        if (string.IsNullOrWhiteSpace(targetText))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadPositive(targetText, unit, Units, "target total", out double target, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the missing part"));
+            return;
+        }
+
+        // Within rounding, the parts already give the target, and the "missing" part would be a meaningless 1e16 Ω.
+        if (Math.Abs(total / target - 1) < 1e-9)
+        {
+            AddWarning("The parts already give the target, so no part is missing.");
+            return;
+        }
+
+        double? missing = isParallel
+            ? SeriesParallel.MissingParallelPart(kind, values, target)
+            : SeriesParallel.MissingSeriesPart(kind, values, target);
+
+        if (missing is null)
+        {
+            string direction = isParallel == (kind == ComponentKind.Capacitor) ? "already above" : "already below";
+            AddWarning($"The target cannot be reached by adding one part, because the total is {direction} it.");
+            return;
+        }
+
+        // With a target, the user came for the missing part and no longer for the total.
+        totalRows[0] = ResultRow.WithPrefix(total, BaseUnit, Symbol);
+        totalRows.Add(ResultRow.WithPrefix(missing.Value, BaseUnit, $"Missing {Symbol}", mark: RowMark.Result));
+        // Resistors come in E24 and finer. Inductors and capacitors mostly come in E6 and E12.
+        ESeries series = kind == ComponentKind.Resistor ? ESeries.E24 : ESeries.E12;
+        totalRows.Add(ResultRow.WithPrefix(StandardValue.Nearest(missing.Value, series), BaseUnit, $"Nearest {series}"));
+    }
+
+    public override ShareValues SaveInputs()
+    {
+        var values = new ShareValues
+        {
+            ["kind"] = kind.ToString(),
+            ["parallel"] = ShareValues.FromBool(isParallel),
+            ["partUnit"] = unit,
+            ["totalVoltage"] = totalVoltageText,
+            ["totalVoltageUnit"] = totalVoltageUnit,
+            ["totalCurrent"] = totalCurrentText,
+            ["totalCurrentUnit"] = totalCurrentUnit,
+            ["target"] = targetText,
+        };
+
+        for (int index = 0; index < PartCount; index++)
+        {
+            values[$"part{index + 1}"] = partTexts[index];
+        }
+
+        return values;
+    }
+
+    protected override void Load(ShareValues values)
+    {
+        kind = values.GetEnum("kind", kind);
+        isParallel = values.GetBool("parallel", isParallel);
+
+        // The kind of the link may differ from the one on the screen, and Ω does not fit capacitors.
+        string fittingUnit = Units.Any(option => option.Symbol == unit) ? unit : Units[1].Symbol;
+
+        unit = values.GetUnit("partUnit", fittingUnit, Units);
+        totalVoltageText = values.Get("totalVoltage", totalVoltageText);
+        totalVoltageUnit = values.GetUnit("totalVoltageUnit", totalVoltageUnit, UnitOption.Voltage);
+        totalCurrentText = values.Get("totalCurrent", totalCurrentText);
+        totalCurrentUnit = values.GetUnit("totalCurrentUnit", totalCurrentUnit, UnitOption.Current);
+        targetText = values.Get("target", targetText);
+
+        for (int index = 0; index < PartCount; index++)
+        {
+            partTexts[index] = values.Get($"part{index + 1}", partTexts[index]);
+        }
+    }
+}

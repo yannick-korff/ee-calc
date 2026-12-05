@@ -1,0 +1,200 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card checks the automatic disconnection in a TN system (IEC 60364-4-41): the fault current I<sub>k1</sub> = 0.95·U₀ / Z<sub>s</sub>
+    at the end of the cable must reach the instantaneous trip current I<sub>a</sub> of the breaker (IEC 60898-1). The factor 0.95 is
+    c<sub>min</sub> of CLC/TR 50480 for a low supply voltage, so the check is stricter than Z<sub>s</sub>·I<sub>a</sub> ≤ U₀ of the standard.
+    Z<sub>e</sub> is the loop impedance of the supply at the start of the cable, and θ is the conductor temperature during the fault,
+    typically 80 °C (Beiblatt 5 to DIN VDE 0100). The cable reactance, fuses, RCDs and the current-carrying capacity are not covered.
+</p>
+
+<div class="input-row">
+    <label>
+        Voltage to earth U₀ (V)
+        <input inputmode="decimal" @bind="phaseVoltText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Breaker curve
+        <select @bind="curve" @bind:after="Calculate">
+            <option value="@BreakerCurve.B">B</option>
+            <option value="@BreakerCurve.C">C</option>
+            <option value="@BreakerCurve.D">D</option>
+        </select>
+    </label>
+    <label>
+        <SubscriptText Text="Rated current I_n (A)" />
+        <input inputmode="decimal" @bind="ratedAmpereText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Supply loop impedance Z_e (Ω)" />
+        <input inputmode="decimal" @bind="supplyLoopText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Material
+        <select @bind="materialName" @bind:after="Calculate">
+            <option value="Copper">Copper</option>
+            <option value="Aluminium">Aluminium</option>
+        </select>
+    </label>
+    <label>
+        Line cross-section (mm²)
+        <input inputmode="decimal" @bind="lineAreaText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        PE cross-section (mm², optional)
+        <input inputmode="decimal" @bind="protectiveAreaText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            Cable length l
+            <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.CableLength" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+    </span>
+    <label>
+        Conductor temperature θ (°C)
+        <input inputmode="decimal" @bind="temperatureText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Fault loop" Rows="loopRows" />
+            <ResultGroup Title="Breaker" Rows="breakerRows" />
+        </div>
+        <p class="formula">
+            Z<sub>s</sub> = Z<sub>e</sub> + R<sub>L</sub> + R<sub>PE</sub>,
+            I<sub>k1</sub> = c<sub>min</sub>·U₀ / Z<sub>s</sub> ≥ I<sub>a</sub> = k·I<sub>n</sub>,
+            l<sub>max</sub> = (c<sub>min</sub>·U₀ / I<sub>a</sub> − Z<sub>e</sub>) / (R'<sub>L</sub> + R'<sub>PE</sub>)
+        </p>
+    </div>
+}
+
+@code {
+    private string phaseVoltText = "230";
+    private BreakerCurve curve = BreakerCurve.B;
+    private string ratedAmpereText = "16";
+    private string supplyLoopText = "0.3";
+    private string materialName = "Copper";
+    private string lineAreaText = "1.5";
+    private string protectiveAreaText = "";
+    private string lengthText = "30";
+    private string lengthUnit = "m";
+    private string temperatureText = "80";
+
+    private List<ResultRow> loopRows = [];
+    private List<ResultRow> breakerRows = [];
+
+    private ConductorMaterial Material => materialName == "Aluminium" ? ConductorMaterial.Aluminium : ConductorMaterial.Copper;
+
+    protected override void ClearResults()
+    {
+        loopRows = [];
+        breakerRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(phaseVoltText, "voltage U₀", out double phaseVolt, out errorMessage)
+            || !InputReader.TryReadPositive(ratedAmpereText, "rated current", out double ratedAmpere, out errorMessage)
+            || !InputReader.TryReadNotNegative(supplyLoopText, "supply loop impedance", out double supplyLoop, out errorMessage)
+            || !InputReader.TryReadPositive(lineAreaText, "cross-section of the line conductor", out double lineArea, out errorMessage)
+            || !InputReader.TryReadOptionalPositive(protectiveAreaText, "cross-section of the PE conductor", out double? protectiveArea, out errorMessage)
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.CableLength, "length", out double length, out errorMessage)
+            || !InputReader.TryReadNumber(temperatureText, "conductor temperature", out double temperature, out errorMessage))
+        {
+            return;
+        }
+
+        errorMessage = ConductorTemperatureWarning.ErrorFor(Material, temperature, "conductor temperature");
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
+
+        var loop = new FaultLoop(phaseVolt, supplyLoop, Material, length, lineArea, protectiveArea ?? lineArea, temperature);
+        double tripAmpere = FaultLoop.TripAmpere(curve, ratedAmpere);
+        double maximumLength = loop.MaximumLengthMeter(tripAmpere);
+
+        if (!CheckFinite(loop.LoopOhm, loop.FaultAmpere, tripAmpere, loop.MaximumLoopOhm(tripAmpere), maximumLength))
+        {
+            return;
+        }
+
+        bool trips = loop.FaultAmpere >= tripAmpere;
+
+        loopRows =
+        [
+            ResultRow.WithPrefix(loop.LineOhm, "Ω", "R_L"),
+            ResultRow.WithPrefix(loop.ProtectiveOhm, "Ω", "R_PE"),
+            ResultRow.WithPrefix(loop.LoopOhm, "Ω", "Z_s"),
+            ResultRow.WithPrefix(loop.FaultAmpere, "A", "I_k1", mark: RowMark.Result),
+        ];
+
+        // The verdict comes first, because it is what the check is for. The condition stands in the label,
+        // because a value is plain text and cannot lower an index.
+        breakerRows =
+        [
+            ResultRow.Text(trips ? "met" : "not met", "Disconnection (I_k1 ≥ I_a)", mark: RowMark.Result),
+            ResultRow.WithPrefix(tripAmpere, "A", $"I_a = {FaultLoop.TripMultiple(curve)}·I_n"),
+            ResultRow.WithPrefix(loop.MaximumLoopOhm(tripAmpere), "Ω", "Z_s max"),
+            ResultRow.WithPrefix(maximumLength, "m", "l max"),
+        ];
+
+        if (!trips)
+        {
+            string smallerCurve = curve == BreakerCurve.B ? "" : ", a B curve";
+            AddWarning("The fault current stays below the instantaneous trip current. So the breaker does not trip instantaneously, "
+                + $"and the disconnection condition is not met. A shorter cable, a larger cross-section, a smaller rated current{smallerCurve} or an RCD helps.");
+        }
+
+        if (maximumLength == 0)
+        {
+            AddWarning("The supply loop impedance alone is above the largest allowed loop impedance. So no cable length meets the disconnection condition.");
+        }
+
+        if (ConductorTemperatureWarning.For(temperature) is string temperatureWarning)
+        {
+            AddWarning(temperatureWarning);
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["voltageToEarth"] = phaseVoltText,
+        ["curve"] = curve.ToString(),
+        ["ratedCurrent"] = ratedAmpereText,
+        ["supplyLoopImpedance"] = supplyLoopText,
+        ["material"] = materialName,
+        ["lineCrossSection"] = lineAreaText,
+        ["protectiveCrossSection"] = protectiveAreaText,
+        ["length"] = lengthText,
+        ["lengthUnit"] = lengthUnit,
+        ["conductorTemperature"] = temperatureText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        phaseVoltText = values.Get("voltageToEarth", phaseVoltText);
+        curve = values.GetEnum("curve", curve);
+        ratedAmpereText = values.Get("ratedCurrent", ratedAmpereText);
+        supplyLoopText = values.Get("supplyLoopImpedance", supplyLoopText);
+        materialName = values.GetOneOf("material", materialName, ["Copper", "Aluminium"]);
+        lineAreaText = values.Get("lineCrossSection", lineAreaText);
+        protectiveAreaText = values.Get("protectiveCrossSection", protectiveAreaText);
+        lengthText = values.Get("length", lengthText);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.CableLength);
+        temperatureText = values.Get("conductorTemperature", temperatureText);
+    }
+}

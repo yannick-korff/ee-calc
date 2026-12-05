@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/EeCalc.Core/EeCalc.Core.csproj" />
+    <Project Path="src/EeCalc.Web/EeCalc.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/EeCalc.Core.Tests/EeCalc.Core.Tests.csproj" />
+    <Project Path="tests/EeCalc.Web.Tests/EeCalc.Web.Tests.csproj" />
+  </Folder>
+</Solution>

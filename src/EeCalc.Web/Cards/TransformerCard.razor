@@ -1,0 +1,518 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card uses the nameplate data of a two-winding transformer, with U<sub>1r</sub> and U<sub>2r</sub> line to line for
+    three-phase, and gives Z<sub>k</sub>, R<sub>k</sub> and X<sub>k</sub> per phase of the equivalent star. I<sub>k</sub> is the
+    current of a bolted fault at the secondary terminals with c·U<sub>2r</sub> as the source voltage, and an empty
+    S<sub>kQ</sub> means a stiff supply. IEC 60909 also applies the correction factor K<sub>T</sub>, so I<sub>k</sub> is an
+    approximation. A negative ΔU is a rise, which a capacitive load can cause.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        System
+        <select @bind="system" @bind:after="Calculate">
+            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Rated power S_r" />
+            <input inputmode="decimal" @bind="ratedPowerText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="ratedPowerUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Primary voltage U_1r" />
+            <input inputmode="decimal" @bind="primaryVoltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="primaryVoltUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Secondary voltage U_2r" />
+            <input inputmode="decimal" @bind="secondaryVoltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="secondaryVoltUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Load loss P_k" />
+            <input inputmode="decimal" @bind="loadLossText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Power" @bind-Value="loadLossUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            No-load loss P₀
+            <input inputmode="decimal" @bind="noLoadLossText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.Power" @bind-Value="noLoadLossUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+@* u_k, c and S_kQ together set the short-circuit current. u_k also shares no row with a unit select, where its long label would wrap into three lines on a phone. *@
+<div class="input-row">
+    <label>
+        <SubscriptText Text="Short-circuit impedance u_k (%)" />
+        <input inputmode="decimal" @bind="shortCircuitText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Voltage factor c
+        <select @bind="voltageFactor" @bind:after="Calculate">
+            <option value="@VoltageFactor.Nominal">1.00</option>
+            <option value="@VoltageFactor.Plus5Percent">1.05 (LV, +6 %)</option>
+            <option value="@VoltageFactor.Plus10Percent">1.10 (LV +10 %, MV)</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            <SubscriptText Text="Supply short-circuit power S_kQ (optional)" />
+            <input inputmode="decimal" @bind="supplyPowerText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="supplyPowerUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <label>
+        Load given as
+        <select @bind="loadInput" @bind:after="Calculate">
+            <option value="@LoadInput.LoadFactor">Load factor β</option>
+            <option value="@LoadInput.ApparentPower">Apparent power S₂</option>
+            <option value="@LoadInput.Current">Secondary current I₂</option>
+        </select>
+    </label>
+    @if (loadInput == LoadInput.ApparentPower)
+    {
+        <span class="value-unit">
+            <label>
+                Apparent power S₂
+                <input inputmode="decimal" @bind="loadPowerText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="loadPowerUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else if (loadInput == LoadInput.Current)
+    {
+        <span class="value-unit">
+            <label>
+                Secondary current I₂
+                <input inputmode="decimal" @bind="loadCurrentText" @bind:event="oninput" @bind:after="Calculate" />
+            </label>
+            <UnitSelect Units="UnitOption.Current" @bind-Value="loadCurrentUnit" @bind-Value:after="Calculate" />
+        </span>
+    }
+    else
+    {
+        <label>
+            <SubscriptText Text="Load factor β = I/I_r" />
+            <input inputmode="decimal" @bind="loadFactorText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+</div>
+
+<div class="input-row">
+    <label>
+        Power factor cos φ
+        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Load type
+        <select @bind="reactivity" @bind:after="Calculate">
+            <option value="@Reactivity.Inductive">Inductive</option>
+            <option value="@Reactivity.Capacitive">Capacitive</option>
+        </select>
+    </label>
+    <label>
+        Load |Z| secondary (Ω, optional)
+        <input inputmode="decimal" @bind="loadImpedanceText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Rated" Rows="ratedRows" />
+            <ResultGroup Title="Short circuit" Rows="shortCircuitRows" />
+            <ResultGroup Title="At load β" Rows="loadRows" />
+        </div>
+        <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+        @if (efficiencyScale is not null)
+        {
+            <LinePlot Scale="efficiencyScale" Curves="efficiencyCurves" Markers="efficiencyMarkers" Dot="efficiencyDot" DotLabel="Load β"
+                      Description="Efficiency over the load factor at the chosen cos φ." />
+        }
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// How the load is given: as the load factor β = I/I_r, as the apparent power S₂ or as the secondary current I₂.
+    /// </summary>
+    private enum LoadInput
+    {
+        LoadFactor,
+        ApparentPower,
+        Current,
+    }
+
+    /// <summary>
+    /// The voltage factors c of IEC 60909-0: 1.00 for the nominal voltage, 1.05 and 1.10 for the maximum short-circuit current.
+    /// </summary>
+    private enum VoltageFactor
+    {
+        Nominal,
+        Plus5Percent,
+        Plus10Percent,
+    }
+
+    private static double FactorOf(VoltageFactor factor) => factor switch
+    {
+        VoltageFactor.Plus5Percent => 1.05,
+        VoltageFactor.Plus10Percent => 1.10,
+        _ => 1.00,
+    };
+
+    private PhaseSystem system = PhaseSystem.ThreePhase;
+    private string ratedPowerText = "630";
+    private string ratedPowerUnit = "kVA";
+    private string primaryVoltText = "20";
+    private string primaryVoltUnit = "kV";
+    private string secondaryVoltText = "400";
+    private string secondaryVoltUnit = "V";
+    private string shortCircuitText = "6";
+    private string loadLossText = "6.5";
+    private string loadLossUnit = "kW";
+    private string noLoadLossText = "940";
+    private string noLoadLossUnit = "W";
+    private VoltageFactor voltageFactor = VoltageFactor.Nominal;
+    private string supplyPowerText = "";
+    private string supplyPowerUnit = "MVA";
+    private LoadInput loadInput = LoadInput.LoadFactor;
+    private string loadFactorText = "0.75";
+    private string loadPowerText = "472.5";
+    private string loadPowerUnit = "kVA";
+    private string loadCurrentText = "682";
+    private string loadCurrentUnit = "A";
+    private string powerFactorText = "0.9";
+    private Reactivity reactivity = Reactivity.Inductive;
+    private string loadImpedanceText = "";
+
+    private string Formula =>
+        "Z_k = u_k·U_r²/S_r, R_k = P_k·U_r²/S_r², "
+        + (system == PhaseSystem.ThreePhase ? "I_k = c·U_2r/(√3·|Z_Q + Z_k|), " : "I_k = c·U_2r/|Z_Q + Z_k|, ")
+        + "ΔU from U₂₀ = U₂ + Z_k·I (≈ β·(u_r·cos φ + u_x·sin φ)), η = β·S_r·cos φ / (β·S_r·cos φ + P₀ + β²·P_k)";
+
+    private List<ResultRow> ratedRows = [];
+    private List<ResultRow> shortCircuitRows = [];
+    private List<ResultRow> loadRows = [];
+    private LinearChartScale? efficiencyScale;
+    private List<ChartCurve> efficiencyCurves = [];
+    private List<ChartMarker> efficiencyMarkers = [];
+    private ChartPoint? efficiencyDot;
+
+    protected override void ClearResults()
+    {
+        ratedRows = [];
+        shortCircuitRows = [];
+        loadRows = [];
+        efficiencyScale = null;
+        efficiencyCurves = [];
+        efficiencyMarkers = [];
+        efficiencyDot = null;
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(ratedPowerText, ratedPowerUnit, UnitOption.ApparentPower, "rated power", out double ratedPower, out errorMessage)
+            || !InputReader.TryReadPositive(primaryVoltText, primaryVoltUnit, UnitOption.MainsVoltage, "primary voltage", out double primaryVolt, out errorMessage)
+            || !InputReader.TryReadPositive(secondaryVoltText, secondaryVoltUnit, UnitOption.MainsVoltage, "secondary voltage", out double secondaryVolt, out errorMessage)
+            || !InputReader.TryReadPercent(shortCircuitText, "short-circuit impedance", out double shortCircuitPercent, out errorMessage)
+            || !InputReader.TryReadNotNegative(loadLossText, loadLossUnit, UnitOption.Power, "load loss", out double loadLoss, out errorMessage)
+            || !InputReader.TryReadNotNegative(noLoadLossText, noLoadLossUnit, UnitOption.Power, "no-load loss", out double noLoadLoss, out errorMessage)
+            || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
+        {
+            return;
+        }
+
+        if (loadLoss / ratedPower * 100 > shortCircuitPercent)
+        {
+            errorMessage = "The load loss is too high for the short-circuit impedance. In % of the rated power, it must not be greater than the short-circuit impedance in %.";
+            return;
+        }
+
+        var transformer = new Transformer(system, ratedPower, primaryVolt, secondaryVolt, shortCircuitPercent, loadLoss, noLoadLoss);
+
+        if (!CheckFinite(transformer.Ratio, transformer.PrimaryRatedAmpere, transformer.SecondaryRatedAmpere,
+                transformer.ReferredOhm(shortCircuitPercent, secondaryVolt)))
+        {
+            return;
+        }
+
+        if (!TryReadLoadFactor(transformer, out double loadFactor))
+        {
+            return;
+        }
+
+        double factor = FactorOf(voltageFactor);
+        double? supplyPower = ReadSupplyPower();
+        double primaryShortCircuit = transformer.ShortCircuitAmpere(primaryVolt, factor, supplyPower);
+        double secondaryShortCircuit = transformer.ShortCircuitAmpere(secondaryVolt, factor, supplyPower);
+
+        if (!CheckFinite(primaryShortCircuit, secondaryShortCircuit))
+        {
+            return;
+        }
+
+        ratedRows =
+        [
+            ResultRow.Linear(transformer.Ratio, "", "ü = U_1r/U_2r"),
+            ResultRow.WithPrefix(transformer.PrimaryRatedAmpere, "A", "I_1r"),
+            ResultRow.WithPrefix(transformer.SecondaryRatedAmpere, "A", "I_2r"),
+            ResultRow.Linear(transformer.ResistivePercent, "%", "u_r"),
+            ResultRow.Linear(transformer.ReactivePercent, "%", "u_x"),
+        ];
+
+        if (!string.IsNullOrWhiteSpace(loadImpedanceText))
+        {
+            if (InputReader.TryReadPositive(loadImpedanceText, "impedance on the secondary side", out double secondaryOhm, out string? message))
+            {
+                ratedRows.Add(ResultRow.WithPrefix(transformer.PrimaryOhm(secondaryOhm), "Ω", "Load |Z| seen from primary"));
+            }
+            else
+            {
+                AddWarning(OptionalInputWarning.For(message!, "the load impedance seen from the primary"));
+            }
+        }
+
+        shortCircuitRows =
+        [
+            ResultRow.WithPrefix(secondaryShortCircuit, "A", "I_k secondary", mark: RowMark.Result),
+            ResultRow.WithPrefix(primaryShortCircuit, "A", "I_k primary (fault on secondary)"),
+            ResultRow.WithPrefix(transformer.ReferredOhm(shortCircuitPercent, secondaryVolt), "Ω", "Z_k secondary"),
+            ResultRow.WithPrefix(transformer.ReferredOhm(transformer.ResistivePercent, secondaryVolt), "Ω", "R_k secondary"),
+            ResultRow.WithPrefix(transformer.ReferredOhm(transformer.ReactivePercent, secondaryVolt), "Ω", "X_k secondary"),
+            ResultRow.WithPrefix(transformer.ReferredOhm(shortCircuitPercent, primaryVolt), "Ω", "Z_k primary"),
+        ];
+
+        if (supplyPower is double power)
+        {
+            double supplyOhm = Transformer.SupplyImpedance(secondaryVolt, factor, power).Magnitude;
+            shortCircuitRows.Add(ResultRow.WithPrefix(supplyOhm, "Ω", "Z_Q secondary"));
+        }
+
+        double dropPercent;
+
+        try
+        {
+            dropPercent = transformer.VoltageDropPercent(loadFactor, powerFactor, reactivity);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            ClearResults();
+            errorMessage = "The load is far beyond what the transformer can supply. The voltage would collapse.";
+            return;
+        }
+
+        double outputPower = loadFactor * ratedPower * powerFactor;
+
+        // The given quantity repeats the input. The other two follow from β.
+        loadRows =
+        [
+            ResultRow.Linear(loadFactor, "", "β", mark: loadInput == LoadInput.LoadFactor ? RowMark.Input : RowMark.None),
+            ResultRow.WithPrefix(loadFactor * ratedPower, "VA", "S₂", mark: loadInput == LoadInput.ApparentPower ? RowMark.Input : RowMark.None),
+            ResultRow.WithPrefix(loadFactor * transformer.SecondaryRatedAmpere, "A", "I₂", mark: loadInput == LoadInput.Current ? RowMark.Input : RowMark.None),
+            ResultRow.Linear(dropPercent, "%", "ΔU"),
+            ResultRow.WithPrefix(secondaryVolt * (1 - dropPercent / 100), "V", "U₂ at load", mark: RowMark.Result),
+            ResultRow.WithPrefix(outputPower, "W", "P₂ (at U_2r)"),
+            ResultRow.WithPrefix(transformer.TotalLossWatt(loadFactor), "W", "Losses"),
+        ];
+
+        if (loadFactor > 0)
+        {
+            loadRows.Add(ResultRow.Linear(transformer.Efficiency(loadFactor, powerFactor) * 100, "%", "η"));
+        }
+
+        double bestLoad = transformer.LoadFactorOfMaximumEfficiency;
+
+        if (double.IsFinite(bestLoad) && bestLoad > 0)
+        {
+            loadRows.Add(ResultRow.Linear(bestLoad, "", "β at η max"));
+            loadRows.Add(ResultRow.Linear(transformer.Efficiency(bestLoad, powerFactor) * 100, "%", "η max"));
+        }
+
+        if (loadFactor > 1)
+        {
+            AddWarning("β above 1 exceeds the rated current. IEC 60076-7 (liquid-immersed) and IEC 60076-12 (dry-type) allow this "
+                + "only for a limited time, depending on the ambient temperature and the load before.");
+        }
+
+        if (!TryDraw(() => DrawChart(transformer, loadFactor, powerFactor, bestLoad)))
+        {
+            efficiencyScale = null;
+        }
+    }
+
+    /// <summary>
+    /// Reads the load in the chosen form and turns it into β. Zero is allowed: the transformer runs without load.
+    /// </summary>
+    private bool TryReadLoadFactor(Transformer transformer, out double loadFactor)
+    {
+        loadFactor = 0;
+
+        switch (loadInput)
+        {
+            case LoadInput.ApparentPower:
+                if (!InputReader.TryReadNotNegative(loadPowerText, loadPowerUnit, UnitOption.ApparentPower, "apparent power of the load", out double loadPower, out errorMessage))
+                {
+                    return false;
+                }
+
+                loadFactor = transformer.LoadFactorFromPower(loadPower);
+                break;
+
+            case LoadInput.Current:
+                if (!InputReader.TryReadNotNegative(loadCurrentText, loadCurrentUnit, UnitOption.Current, "secondary current", out double loadCurrent, out errorMessage))
+                {
+                    return false;
+                }
+
+                loadFactor = transformer.LoadFactorFromCurrent(loadCurrent);
+                break;
+
+            default:
+                if (!InputReader.TryReadNotNegative(loadFactorText, "load factor β", out loadFactor, out errorMessage))
+                {
+                    return false;
+                }
+
+                break;
+        }
+
+        return CheckFinite(loadFactor);
+    }
+
+    /// <summary>
+    /// The short-circuit power of the supply, or null for a stiff supply. A value that cannot be read gives a warning,
+    /// and the card goes on with a stiff supply.
+    /// </summary>
+    private double? ReadSupplyPower()
+    {
+        if (InputReader.TryReadOptionalPositive(supplyPowerText, supplyPowerUnit, UnitOption.ApparentPower, "short-circuit power of the supply", out double? power, out string? message))
+        {
+            return power;
+        }
+
+        AddWarning(OptionalInputWarning.For(message!, "the supply impedance and takes a stiff supply"));
+        return null;
+    }
+
+    /// <summary>
+    /// The efficiency from 5 % load to 1.5 times the larger of the chosen load and the load of the highest efficiency.
+    /// </summary>
+    private void DrawChart(Transformer transformer, double loadFactor, double powerFactor, double bestLoad)
+    {
+        double end = 1.25;
+
+        if (loadFactor > end / 1.2)
+        {
+            end = Math.Min(1.2 * loadFactor, 10);
+        }
+
+        double start = 0.05 * end;
+        const int pointCount = 120;
+        var points = new List<ChartPoint>();
+
+        for (int index = 0; index <= pointCount; index++)
+        {
+            double factor = start + (end - start) * index / pointCount;
+            points.Add(new ChartPoint(factor, transformer.Efficiency(factor, powerFactor) * 100));
+        }
+
+        efficiencyCurves = [new ChartCurve("η", points)];
+        var xAxis = new LinearAxis(0, end, "", usesPrefix: false);
+        // Without losses the curve is flat at 100 %. The axis then ends there instead of widening to 150 %.
+        var yAxis = new LinearAxis(Math.Min(points.Min(point => point.Y), 99), 100, "%", usesPrefix: false);
+        efficiencyScale = new LinearChartScale(xAxis, yAxis);
+        efficiencyMarkers = [];
+
+        if (double.IsFinite(bestLoad) && bestLoad > 0 && bestLoad <= end)
+        {
+            efficiencyMarkers.Add(new ChartMarker(bestLoad, "η max"));
+        }
+
+        if (loadFactor >= start && loadFactor <= end)
+        {
+            efficiencyDot = new ChartPoint(loadFactor, transformer.Efficiency(loadFactor, powerFactor) * 100);
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["system"] = system.ToString(),
+        ["ratedPower"] = ratedPowerText,
+        ["ratedPowerUnit"] = ratedPowerUnit,
+        ["primaryVoltage"] = primaryVoltText,
+        ["primaryVoltageUnit"] = primaryVoltUnit,
+        ["secondaryVoltage"] = secondaryVoltText,
+        ["secondaryVoltageUnit"] = secondaryVoltUnit,
+        ["shortCircuitImpedance"] = shortCircuitText,
+        ["loadLoss"] = loadLossText,
+        ["loadLossUnit"] = loadLossUnit,
+        ["noLoadLoss"] = noLoadLossText,
+        ["noLoadLossUnit"] = noLoadLossUnit,
+        ["voltageFactor"] = voltageFactor.ToString(),
+        ["supplyShortCircuitPower"] = supplyPowerText,
+        ["supplyShortCircuitPowerUnit"] = supplyPowerUnit,
+        ["loadGivenAs"] = loadInput.ToString(),
+        ["loadFactor"] = loadFactorText,
+        ["loadPower"] = loadPowerText,
+        ["loadPowerUnit"] = loadPowerUnit,
+        ["loadCurrent"] = loadCurrentText,
+        ["loadCurrentUnit"] = loadCurrentUnit,
+        ["powerFactor"] = powerFactorText,
+        ["loadType"] = reactivity.ToString(),
+        ["loadImpedance"] = loadImpedanceText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        system = values.GetEnum("system", system);
+        ratedPowerText = values.Get("ratedPower", ratedPowerText);
+        ratedPowerUnit = values.GetUnit("ratedPowerUnit", ratedPowerUnit, UnitOption.ApparentPower);
+        primaryVoltText = values.Get("primaryVoltage", primaryVoltText);
+        primaryVoltUnit = values.GetUnit("primaryVoltageUnit", primaryVoltUnit, UnitOption.MainsVoltage);
+        secondaryVoltText = values.Get("secondaryVoltage", secondaryVoltText);
+        secondaryVoltUnit = values.GetUnit("secondaryVoltageUnit", secondaryVoltUnit, UnitOption.MainsVoltage);
+        shortCircuitText = values.Get("shortCircuitImpedance", shortCircuitText);
+        loadLossText = values.Get("loadLoss", loadLossText);
+        loadLossUnit = values.GetUnit("loadLossUnit", loadLossUnit, UnitOption.Power);
+        noLoadLossText = values.Get("noLoadLoss", noLoadLossText);
+        noLoadLossUnit = values.GetUnit("noLoadLossUnit", noLoadLossUnit, UnitOption.Power);
+        voltageFactor = values.GetEnum("voltageFactor", voltageFactor);
+        supplyPowerText = values.Get("supplyShortCircuitPower", supplyPowerText);
+        supplyPowerUnit = values.GetUnit("supplyShortCircuitPowerUnit", supplyPowerUnit, UnitOption.ApparentPower);
+        loadInput = values.GetEnum("loadGivenAs", loadInput);
+        loadFactorText = values.Get("loadFactor", loadFactorText);
+        loadPowerText = values.Get("loadPower", loadPowerText);
+        loadPowerUnit = values.GetUnit("loadPowerUnit", loadPowerUnit, UnitOption.ApparentPower);
+        loadCurrentText = values.Get("loadCurrent", loadCurrentText);
+        loadCurrentUnit = values.GetUnit("loadCurrentUnit", loadCurrentUnit, UnitOption.Current);
+        powerFactorText = values.Get("powerFactor", powerFactorText);
+        reactivity = values.GetEnum("loadType", reactivity);
+        loadImpedanceText = values.Get("loadImpedance", loadImpedanceText);
+    }
+}

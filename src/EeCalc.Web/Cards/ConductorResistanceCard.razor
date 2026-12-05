@@ -1,0 +1,248 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes R = ρ·l / A with ρ(θ) = ρ₂₀·(1 + α₂₀·(θ − 20 °C)). Copper follows IEC 60028 (ρ₂₀ = 1/58 Ω·mm²/m,
+    α₂₀ = 0.00393 1/K), and aluminium follows IEC 60889 (0.028264 Ω·mm²/m, 0.00403 1/K). Real conductors may have more
+    resistance than ρ·l/A with the nominal cross-section. IEC 60228 allows up to about 12 % more for copper of class 1 and 2,
+    13 % for aluminium and 16 % for flexible copper of class 5.
+</p>
+
+<div class="input-row">
+    <label>
+        Material
+        <select @bind="materialName" @bind:after="Calculate">
+            <option value="Copper">Copper</option>
+            <option value="Aluminium">Aluminium</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            Length l
+            <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.CableLength" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+    </span>
+    <label>
+        Conductors
+        <select @bind="OutAndBackChoice" @bind:after="Calculate">
+            <option value="false">One</option>
+            <option value="true">Out and back (2·l)</option>
+        </select>
+    </label>
+</div>
+
+<div class="input-row">
+    <label class="wide">
+        Given
+        <select @bind="ByDiameterChoice" @bind:after="Calculate">
+            <option value="false">Cross-section</option>
+            <option value="true">Diameter</option>
+        </select>
+    </label>
+    @if (byDiameter)
+    {
+        <label>
+            Diameter d (mm)
+            <input inputmode="decimal" @bind="diameterText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    else
+    {
+        <label>
+            Cross-section A (mm²)
+            <input inputmode="decimal" @bind="crossSectionText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+    }
+    <label>
+        Temperature θ (°C)
+        <input inputmode="decimal" @bind="temperatureText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Conductor" Rows="rows" />
+        </div>
+        <p class="formula">R = ρ₂₀·(1 + α₂₀·(θ − 20 °C))·@(outAndBack ? "2·l" : "l") / A, A = π·d²/4</p>
+    </div>
+}
+
+<h3 class="subheading">Temperature from resistance (winding)</h3>
+
+<div class="input-row">
+    <label>
+        Cold resistance R₁
+        <input inputmode="decimal" @bind="coldText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Cold temperature θ₁ (°C)
+        <input inputmode="decimal" @bind="coldTemperatureText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Warm resistance R₂
+        <input inputmode="decimal" @bind="hotText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <UnitSelect Units="UnitOption.Resistance" @bind-Value="windingUnit" @bind-Value:after="Calculate" />
+</div>
+
+<p class="message" role="status">@windingMessage</p>
+
+@if (windingMessage is null)
+{
+    <div class="result-groups">
+        <ResultGroup Title="Winding" Rows="windingRows" />
+    </div>
+    <p class="formula">θ₂ = R₂/R₁ · (T₀ + θ₁) − T₀ with T₀ = 1/α₂₀ − 20 K (resistance method). IEC 60034-1 and IEC 60076-2 round T₀ to 235 K for copper and 225 K for aluminium.</p>
+}
+
+@code {
+    private string materialName = "Copper";
+    private string lengthText = "100";
+    private string lengthUnit = "m";
+
+    /// <summary>
+    /// Out and back counts both conductors of a two-wire line, so the current flows through 2·l.
+    /// </summary>
+    private bool outAndBack;
+    private string OutAndBackChoice { get => ToChoice(outAndBack); set => outAndBack = value == "true"; }
+    private bool byDiameter;
+    private string ByDiameterChoice { get => ToChoice(byDiameter); set => byDiameter = value == "true"; }
+    // The cross-section and the diameter keep their own fields, so switching never reads 2.5 mm² as 2.5 mm.
+    // The default diameter belongs to the default cross-section: 2.5 mm² gives d ≈ 1.78 mm.
+    private string crossSectionText = "2.5";
+    private string diameterText = "1.78";
+    private string temperatureText = "20";
+    private string coldText = "1.2";
+    private string coldTemperatureText = "20";
+    private string hotText = "1.5";
+    private string windingUnit = "Ω";
+
+    private List<ResultRow> rows = [];
+    private List<ResultRow> windingRows = [];
+
+    /// <summary>
+    /// The winding has its own message, so it can be used without valid inputs above, and the other way round.
+    /// </summary>
+    private string? windingMessage;
+
+    private ConductorMaterial Material => materialName == "Aluminium" ? ConductorMaterial.Aluminium : ConductorMaterial.Copper;
+
+    protected override void ClearResults()
+    {
+        rows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.CableLength, "length", out double lengthMeter, out errorMessage)
+            || !InputReader.TryReadPositive(byDiameter ? diameterText : crossSectionText, byDiameter ? "diameter" : "cross-section", out double size, out errorMessage)
+            || !InputReader.TryReadNumber(temperatureText, "temperature", out double temperatureCelsius, out errorMessage))
+        {
+            return;
+        }
+
+        errorMessage = ConductorTemperatureWarning.ErrorFor(Material, temperatureCelsius, "temperature");
+
+        if (errorMessage is not null)
+        {
+            return;
+        }
+
+        double crossSection = byDiameter ? ConductorResistance.CrossSectionFromDiameter(size) : size;
+        double diameter = byDiameter ? size : ConductorResistance.DiameterFromCrossSection(size);
+        double conductorMeter = outAndBack ? 2 * lengthMeter : lengthMeter;
+        double resistance = ConductorResistance.Ohm(Material, conductorMeter, crossSection, temperatureCelsius);
+        double resistanceAt20 = ConductorResistance.Ohm(Material, conductorMeter, crossSection, ConductorMaterial.ReferenceCelsius);
+
+        rows =
+        [
+            ResultRow.WithPrefix(resistance, "Ω", "R at θ", mark: RowMark.Result),
+            ResultRow.WithPrefix(resistanceAt20, "Ω", "R at 20 °C"),
+            ResultRow.Linear((resistance / resistanceAt20 - 1) * 100, "%", "Change from 20 °C"),
+            ResultRow.Linear(Material.ResistivityAt(temperatureCelsius), "Ω·mm²/m", "ρ at θ"),
+            ResultRow.Linear(byDiameter ? crossSection : diameter, byDiameter ? "mm²" : "mm", byDiameter ? "A" : "d"),
+            // Per metre of one conductor, so the value does not double with the out-and-back option.
+            ResultRow.WithPrefix(resistance / conductorMeter, "Ω/m", "R per length"),
+        ];
+
+        if (ConductorTemperatureWarning.For(temperatureCelsius) is string warning)
+        {
+            AddWarning(warning);
+        }
+    }
+
+    /// <summary>
+    /// The winding part has its own inputs and its own message. It runs after the main part, also while that one
+    /// shows stale results, and uses only the material from above.
+    /// </summary>
+    protected override void ComputeSections()
+    {
+        windingRows = [];
+        windingMessage = null;
+
+        if (!InputReader.TryReadPositive(coldText, windingUnit, UnitOption.Resistance, "cold resistance", out double coldOhm, out windingMessage)
+            || !InputReader.TryReadNumber(coldTemperatureText, "cold temperature", out double coldCelsius, out windingMessage)
+            || !InputReader.TryReadPositive(hotText, windingUnit, UnitOption.Resistance, "warm resistance", out double hotOhm, out windingMessage))
+        {
+            return;
+        }
+
+        windingMessage = ConductorTemperatureWarning.ErrorFor(Material, coldCelsius, "cold temperature");
+
+        if (windingMessage is not null)
+        {
+            return;
+        }
+
+        double hotCelsius = ConductorResistance.TemperatureFromResistance(Material, coldOhm, coldCelsius, hotOhm);
+
+        if (!double.IsFinite(hotCelsius))
+        {
+            windingMessage = InputReader.RangeMessage;
+            return;
+        }
+
+        windingRows =
+        [
+            ResultRow.Linear(hotCelsius, "°C", "θ₂ warm", mark: RowMark.Result),
+            ResultRow.Linear(hotCelsius - coldCelsius, "K", "Rise Δθ"),
+            ResultRow.Linear(Material.InferredZeroResistanceCelsius, "K", "T₀"),
+        ];
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["material"] = materialName,
+        ["length"] = lengthText,
+        ["lengthUnit"] = lengthUnit,
+        ["outAndBack"] = ShareValues.FromBool(outAndBack),
+        ["byDiameter"] = ShareValues.FromBool(byDiameter),
+        ["crossSection"] = crossSectionText,
+        ["diameter"] = diameterText,
+        ["conductorTemperature"] = temperatureText,
+        ["coldResistance"] = coldText,
+        ["coldTemperature"] = coldTemperatureText,
+        ["warmResistance"] = hotText,
+        ["windingUnit"] = windingUnit,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        materialName = values.GetOneOf("material", materialName, ["Copper", "Aluminium"]);
+        lengthText = values.Get("length", lengthText);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.CableLength);
+        outAndBack = values.GetBool("outAndBack", outAndBack);
+        byDiameter = values.GetBool("byDiameter", byDiameter);
+        crossSectionText = values.Get("crossSection", crossSectionText);
+        diameterText = values.Get("diameter", diameterText);
+        temperatureText = values.Get("conductorTemperature", temperatureText);
+        coldText = values.Get("coldResistance", coldText);
+        coldTemperatureText = values.Get("coldTemperature", coldTemperatureText);
+        hotText = values.Get("warmResistance", hotText);
+        windingUnit = values.GetUnit("windingUnit", windingUnit, UnitOption.Resistance);
+    }
+}

@@ -1,0 +1,195 @@
+@using System.Numerics
+@*
+    A phasor diagram in the complex plane: arrows from a start to an end, optional curves like a locus,
+    and dots. Only the arrows and dots set the scale. A curve is drawn where it lies inside the diagram.
+    Re points to the right and Im upwards, so a positive angle turns counterclockwise.
+    Each group (for example voltages and currents) has its own scale, so a current of 2 A next to
+    a voltage of 230 V is still visible. The legend says so whenever there is more than one group.
+*@
+<ChartLegend Entries="LegendEntries" />
+
+<svg class="chart phasor-diagram" viewBox="0 0 @Size @Size" role="img" aria-label="@Description">
+    <line class="grid" x1="@Margin" x2="@(Size - Margin)" y1="@Center" y2="@Center" />
+    <line class="grid" x1="@Center" x2="@Center" y1="@Margin" y2="@(Size - Margin)" />
+    <text class="axis-label" x="@(Size - Margin)" y="@(Center - 4)" text-anchor="end">Re</text>
+    <text class="axis-label" x="@(Center + 4)" y="@(Margin + 8)" text-anchor="start">Im</text>
+
+    @foreach (PhasorCurve curve in Curves)
+    {
+        foreach (string segment in ToSegments(curve))
+        {
+            <polyline class="@($"curve {ChartCurve.CssClass(curve.Style)}")" points="@segment" />
+        }
+    }
+
+    @foreach (PhasorArrow arrow in Arrows)
+    {
+        (double x1, double y1) = ToSvg(arrow.Start, arrow.Group);
+        (double x2, double y2) = ToSvg(arrow.End, arrow.Group);
+
+        <g class="@($"arrow {ChartCurve.CssClass(arrow.Style)}")">
+            <line x1="@Px(x1)" y1="@Px(y1)" x2="@Px(x2)" y2="@Px(y2)" />
+            @if (Math.Abs(x2 - x1) + Math.Abs(y2 - y1) > 2)
+            {
+                <polygon points="@ArrowHead(x1, y1, x2, y2)" />
+            }
+        </g>
+    }
+
+    @foreach (PhasorArrow arrow in Arrows.Where(arrow => arrow.Label.Length > 0))
+    {
+        (double x, double y, string anchor) = LabelPosition(arrow);
+
+        <g>
+            <text class="phasor-label" x="@Px(x)" y="@Px(y)" text-anchor="@anchor"><SvgSubscriptText Text="@arrow.Label" /></text>
+        </g>
+    }
+
+    @foreach (PhasorDot dot in Dots)
+    {
+        (double x, double y) = ToSvg(dot.Value, dot.Group);
+
+        <circle class="dot" cx="@Px(x)" cy="@Px(y)" r="4" />
+    }
+</svg>
+
+@code {
+    private const double Size = 300;
+    private const double Margin = 14;
+    private const double Center = Size / 2;
+
+    /// <summary>
+    /// The longest phasor of each group reaches this far from the center, which leaves room for its label.
+    /// </summary>
+    private const double Radius = Center - Margin - 16;
+
+    [Parameter]
+    public IReadOnlyList<PhasorArrow> Arrows { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<PhasorCurve> Curves { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<PhasorDot> Dots { get; set; } = [];
+
+    /// <summary>
+    /// The entries of the legend, for example ("U", Main) and ("I", Dashed).
+    /// </summary>
+    [Parameter]
+    public IReadOnlyList<(string Label, CurveStyle Style)> LegendEntries { get; set; } = [];
+
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = "";
+
+    /// <summary>
+    /// The scale of each group: SVG units per unit of the value.
+    /// </summary>
+    private Dictionary<string, double> scales = [];
+
+    protected override void OnParametersSet()
+    {
+        IEnumerable<(string Group, double Magnitude)> magnitudes = Arrows
+            .SelectMany(arrow => new[] { (arrow.Group, arrow.Start.Magnitude), (arrow.Group, arrow.End.Magnitude) })
+            .Concat(Dots.Select(dot => (dot.Group, dot.Value.Magnitude)))
+            .Where(entry => double.IsFinite(entry.Magnitude));
+
+        scales = magnitudes
+            .GroupBy(entry => entry.Group)
+            .ToDictionary(
+                group => group.Key,
+                group =>
+                {
+                    double largest = group.Max(entry => entry.Magnitude);
+                    // A tiny largest value would give an infinite scale and NaN coordinates.
+                    double scale = Radius / largest;
+                    return largest > 0 && double.IsFinite(scale) ? scale : 1;
+                });
+    }
+
+    private (double X, double Y) ToSvg(Complex value, string group)
+    {
+        double scale = scales.GetValueOrDefault(group, 1);
+
+        // A part that cannot be drawn, like an open circuit, stays in the center instead of breaking the SVG.
+        if (!Phasor.IsFinite(value))
+        {
+            return (Center, Center);
+        }
+
+        return (Center + value.Real * scale, Center - value.Imaginary * scale);
+    }
+
+    /// <summary>
+    /// A curve is cut where it leaves the diagram, so a locus that runs off to infinity, for example
+    /// a parallel LC circuit at resonance, does not draw a line across the diagram from +j∞ to −j∞.
+    /// Each piece inside the diagram becomes its own polyline.
+    /// </summary>
+    private List<string> ToSegments(PhasorCurve curve)
+    {
+        const double visibleRadius = 1.5 * Radius;
+        var segments = new List<string>();
+        var current = new List<string>();
+
+        foreach (Complex point in curve.Points)
+        {
+            (double x, double y) = ToSvg(point, curve.Group);
+            bool isVisible = Phasor.IsFinite(point) && Math.Abs(x - Center) <= visibleRadius && Math.Abs(y - Center) <= visibleRadius;
+
+            if (isVisible)
+            {
+                current.Add($"{Px(x)},{Px(y)}");
+                continue;
+            }
+
+            if (current.Count > 1)
+            {
+                segments.Add(string.Join(" ", current));
+            }
+
+            current.Clear();
+        }
+
+        if (current.Count > 1)
+        {
+            segments.Add(string.Join(" ", current));
+        }
+
+        return segments;
+    }
+
+    /// <summary>
+    /// A small triangle at the tip of the arrow, drawn as a polygon, because a marker would need
+    /// its own definition for every color.
+    /// </summary>
+    private static string ArrowHead(double x1, double y1, double x2, double y2)
+    {
+        const double length = 9;
+        const double halfWidth = 3.5;
+
+        double angle = Math.Atan2(y2 - y1, x2 - x1);
+        double baseX = x2 - length * Math.Cos(angle);
+        double baseY = y2 - length * Math.Sin(angle);
+        double offsetX = halfWidth * Math.Sin(angle);
+        double offsetY = -halfWidth * Math.Cos(angle);
+
+        return $"{Px(x2)},{Px(y2)} {Px(baseX + offsetX)},{Px(baseY + offsetY)} {Px(baseX - offsetX)},{Px(baseY - offsetY)}";
+    }
+
+    /// <summary>
+    /// The label sits just beyond the tip, in the direction of the arrow, so it does not cover the line.
+    /// </summary>
+    private (double X, double Y, string Anchor) LabelPosition(PhasorArrow arrow)
+    {
+        (double x1, double y1) = ToSvg(arrow.Start, arrow.Group);
+        (double x2, double y2) = ToSvg(arrow.End, arrow.Group);
+        double angle = Math.Atan2(y2 - y1, x2 - x1);
+
+        double x = x2 + 8 * Math.Cos(angle);
+        double y = y2 + 8 * Math.Sin(angle) + 4;
+        string anchor = Math.Cos(angle) > 0.3 ? "start" : Math.Cos(angle) < -0.3 ? "end" : "middle";
+
+        return (Math.Clamp(x, 2, Size - 2), Math.Clamp(y, 10, Size - 2), anchor);
+    }
+
+    private static string Px(double value) => FrequencyChartScale.Px(value);
+}

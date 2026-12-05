@@ -1,0 +1,117 @@
+@*
+    Curves over a linear x axis, for example a voltage over the time. With a legend, vertical markers,
+    horizontal levels and an optional dot. The units of both axes stand at their ends, with one prefix each.
+*@
+<ChartLegend Entries="LegendEntries" HasDot="Dot is not null" DotLabel="@DotLabel" />
+
+<svg class="chart line-chart" viewBox="0 0 @Width @Height" role="img" aria-label="@Description">
+    <defs>
+        <clipPath id="@clipPathId">
+            <rect x="@Left" y="@Top" width="@PlotWidth" height="@PlotHeight" />
+        </clipPath>
+    </defs>
+
+    @* Each grid line is wrapped in a <g>, because Razor treats a <text> tag at the start of a code block as its own keyword. *@
+    @foreach ((double value, string label) in Scale.YAxis.Ticks())
+    {
+        <g>
+            <line class="@(value == 0 ? "grid zero" : "grid")" x1="@Left" x2="@(Left + PlotWidth)" y1="@Px(Scale.Y(value))" y2="@Px(Scale.Y(value))" />
+            <text class="axis-label" x="@(Left - 4)" y="@Px(Scale.Y(value) + 3)" text-anchor="end">@label</text>
+        </g>
+    }
+
+    @foreach ((double value, string label) in Scale.XAxis.Ticks())
+    {
+        <g>
+            <line class="@(value == 0 ? "grid zero" : "grid")" x1="@Px(Scale.X(value))" x2="@Px(Scale.X(value))" y1="@Top" y2="@(Top + PlotHeight)" />
+            <text class="axis-label" x="@Px(Scale.X(value))" y="@(Height - 6)" text-anchor="middle">@label</text>
+        </g>
+    }
+
+    <text class="axis-label" x="@(Left - 4)" y="@(Top - 10)" text-anchor="end">@Scale.YAxis.Unit</text>
+    <text class="axis-label" x="@(Width - 2)" y="@(Height - 6)" text-anchor="end">@Scale.XAxis.Unit</text>
+
+    <g clip-path="url(#@clipPathId)">
+        @foreach (ChartMarker marker in Markers)
+        {
+            <line class="marker-line" x1="@Px(Scale.X(marker.X))" x2="@Px(Scale.X(marker.X))" y1="@Top" y2="@(Top + PlotHeight)" />
+        }
+        @foreach (ChartLevel level in Levels)
+        {
+            <line class="marker-line" x1="@Left" x2="@(Left + PlotWidth)" y1="@Px(Scale.Y(level.Y))" y2="@Px(Scale.Y(level.Y))" />
+        }
+        @foreach (ChartCurve curve in Curves)
+        {
+            <polyline class="@($"curve {ChartCurve.CssClass(curve.Style)}")" points="@ToPoints(curve.Points)" />
+        }
+        @if (Dot is ChartPoint dot)
+        {
+            <circle class="dot" cx="@Px(Scale.X(dot.X))" cy="@Px(Scale.Y(dot.Y))" r="4" />
+        }
+    </g>
+
+    @foreach (ChartMarker marker in Markers)
+    {
+        <g>
+            <text class="marker-label" x="@Px(Scale.X(marker.X))" y="@(Top - 4)" text-anchor="middle"><SvgSubscriptText Text="@marker.Label" /></text>
+        </g>
+    }
+    @foreach (ChartLevel level in Levels)
+    {
+        <g>
+            <text class="marker-label" x="@(Left + PlotWidth + 2)" y="@Px(Scale.Y(level.Y) + 3)" text-anchor="start"><SvgSubscriptText Text="@level.Label" /></text>
+        </g>
+    }
+</svg>
+
+@code {
+    private const double Width = LinearChartScale.Width;
+    private const double Height = LinearChartScale.Height;
+    private const double Left = LinearChartScale.Left;
+    private const double Top = LinearChartScale.Top;
+    private const double PlotWidth = LinearChartScale.PlotWidth;
+    private const double PlotHeight = LinearChartScale.PlotHeight;
+
+    [Parameter, EditorRequired]
+    public LinearChartScale Scale { get; set; } = null!;
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ChartCurve> Curves { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ChartMarker> Markers { get; set; } = [];
+
+    [Parameter]
+    public IReadOnlyList<ChartLevel> Levels { get; set; } = [];
+
+    [Parameter]
+    public ChartPoint? Dot { get; set; }
+
+    [Parameter]
+    public string DotLabel { get; set; } = "";
+
+    /// <summary>
+    /// A short text that describes the chart for screen readers.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public string Description { get; set; } = "";
+
+    /// <summary>
+    /// Every chart needs its own clip path ID, because several charts are on the same page.
+    /// </summary>
+    private readonly string clipPathId = $"plot-area-{Guid.NewGuid():N}";
+
+    private IReadOnlyList<(string, CurveStyle)> LegendEntries =>
+        Curves.Where(curve => curve.Label.Length > 0).Select(curve => (curve.Label, curve.Style)).ToList();
+
+    private string ToPoints(IReadOnlyList<ChartPoint> points)
+    {
+        IEnumerable<string> coordinates = points
+            .Where(point => double.IsFinite(point.X) && double.IsFinite(point.Y))
+            .Select(point => $"{Px(Scale.X(point.X))},{Px(Scale.Y(point.Y))}");
+
+        return string.Join(" ", coordinates);
+    }
+
+    private static string Px(double value) => FrequencyChartScale.Px(value);
+}

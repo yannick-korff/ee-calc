@@ -1,0 +1,233 @@
+@inherits CalculatorCard
+
+<p class="hint">
+    The card computes the rated current of a motor from its nameplate: I<sub>N</sub> = P / (η·√3·U·cos φ), without √3 for single-phase.
+    P is the rated output at the shaft, and the speed n gives the torque and, for an induction motor, the slip. The
+    starting current I<sub>A</sub> is typically 5–8 · I<sub>N</sub> direct-on-line and a third of that with star-delta starting, which
+    needs a motor rated for delta at the mains voltage (400 V Δ). At part load η and cos φ are lower than on the nameplate.
+</p>
+
+<div class="input-row">
+    <label class="wide">
+        System
+        <select @bind="system" @bind:after="Calculate">
+            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+        </select>
+    </label>
+    <span class="value-unit">
+        <label>
+            Rated output P
+            <input inputmode="decimal" @bind="outputText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.MachinePower" @bind-Value="outputUnit" @bind-Value:after="Calculate" />
+    </span>
+    <span class="value-unit">
+        <label>
+            @(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U" : "Voltage U")
+            <input inputmode="decimal" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
+        </label>
+        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+    </span>
+</div>
+
+<div class="input-row">
+    <label>
+        Efficiency η (%)
+        <input inputmode="decimal" @bind="efficiencyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Power factor cos φ
+        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        <SubscriptText Text="Starting current ratio I_A/I_N (optional)" />
+        <input inputmode="decimal" @bind="startRatioText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<div class="input-row">
+    <label>
+        Speed n (1/min, optional)
+        <input inputmode="decimal" @bind="speedText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+    <label>
+        Frequency f (Hz)
+        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
+    </label>
+</div>
+
+<CardMessage Error="@errorMessage" Warning="@warningMessage" />
+
+@if (ShowResults)
+{
+    <div class="@ResultsClass">
+        <div class="result-groups">
+            <ResultGroup Title="Supply" Rows="supplyRows" />
+            @if (startRows.Count > 0)
+            {
+                <ResultGroup Title="Start" Rows="startRows" />
+            }
+            @if (shaftRows.Count > 0)
+            {
+                <ResultGroup Title="Shaft" Rows="shaftRows" />
+            }
+        </div>
+        <p class="formula">P₁ = P/η, I = P₁ / (√3·U·cos φ) (single-phase: U·cos φ), M = P / (2π·n/60), s = (n<sub>s</sub> − n)/n<sub>s</sub> with n<sub>s</sub> = 60·f/p</p>
+    </div>
+}
+
+@code {
+    private PhaseSystem system = PhaseSystem.ThreePhase;
+    private string outputText = "11";
+    private string outputUnit = "kW";
+    private string voltText = "400";
+    private string voltUnit = "V";
+    private string efficiencyText = "90";
+    private string powerFactorText = "0.85";
+    private string startRatioText = "7";
+    private string speedText = "1460";
+    private string frequencyText = "50";
+
+    private List<ResultRow> supplyRows = [];
+    private List<ResultRow> startRows = [];
+    private List<ResultRow> shaftRows = [];
+
+    protected override void ClearResults()
+    {
+        supplyRows = [];
+        startRows = [];
+        shaftRows = [];
+    }
+
+    protected override void Compute()
+    {
+        if (!InputReader.TryReadPositive(outputText, outputUnit, UnitOption.MachinePower, "rated output P", out double outputWatt, out errorMessage)
+            || !InputReader.TryReadPositive(voltText, voltUnit, UnitOption.MainsVoltage, "voltage U", out double volt, out errorMessage)
+            || !InputReader.TryReadFraction(efficiencyText, "efficiency η", out double efficiency, out errorMessage)
+            || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
+        {
+            return;
+        }
+
+        var motor = new Motor(system, outputWatt, volt, efficiency, powerFactor);
+
+        if (!CheckFinite(motor.InputWatt, motor.ApparentVoltAmpere, motor.ReactiveVar, motor.RatedAmpere))
+        {
+            return;
+        }
+
+        supplyRows =
+        [
+            ResultRow.WithPrefix(motor.RatedAmpere, "A", "I_N", mark: RowMark.Result),
+            ResultRow.WithPrefix(motor.InputWatt, "W", "P₁"),
+            ResultRow.WithPrefix(motor.ApparentVoltAmpere, "VA", "S"),
+            ResultRow.WithPrefix(motor.ReactiveVar, "var", "Q"),
+            ResultRow.WithPrefix(motor.LossWatt, "W", "Losses"),
+        ];
+
+        AddStartRows(motor);
+        AddShaftRows(outputWatt);
+    }
+
+    private void AddStartRows(Motor motor)
+    {
+        if (string.IsNullOrWhiteSpace(startRatioText))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadPositive(startRatioText, "ratio of starting to rated current", out double ratio, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the starting currents"));
+            return;
+        }
+
+        startRows.Add(ResultRow.WithPrefix(ratio * motor.RatedAmpere, "A", "I_A direct"));
+
+        if (system == PhaseSystem.ThreePhase)
+        {
+            startRows.Add(ResultRow.WithPrefix(ratio * motor.RatedAmpere / 3, "A", "I_A star-delta"));
+        }
+    }
+
+    private void AddShaftRows(double outputWatt)
+    {
+        if (string.IsNullOrWhiteSpace(speedText))
+        {
+            return;
+        }
+
+        if (!InputReader.TryReadPositive(speedText, "speed n", out double speed, out string? message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the torque and the slip"));
+            return;
+        }
+
+        // The torque needs no frequency, so it stays when f is invalid.
+        shaftRows.Add(ResultRow.WithPrefix(Motor.TorqueNewtonMeter(outputWatt, speed), "N·m", "M"));
+
+        if (!InputReader.TryReadPositive(frequencyText, "frequency f", out double frequency, out message))
+        {
+            AddWarning(OptionalInputWarning.For(message!, "the slip"));
+            return;
+        }
+
+        if (Motor.SynchronousSpeedPerMinute(speed, frequency) is not double synchronous)
+        {
+            AddWarning($"n is above 60·f = {NumberFormatting.FormatInput(60 * frequency)} 1/min, the synchronous speed of a 2-pole motor. "
+                + "So the card finds no synchronous speed and shows no slip.");
+            return;
+        }
+
+        double slipPercent = (synchronous - speed) / synchronous * 100;
+
+        // A speed that matched a synchronous speed within the rounding shows exactly 0 % instead of 1e-14 %.
+        if (Math.Abs(slipPercent) < 1e-6)
+        {
+            slipPercent = 0;
+        }
+
+        shaftRows.Add(ResultRow.Linear(synchronous, "1/min", "n_s"));
+        shaftRows.Add(ResultRow.Linear(Math.Round(120 * frequency / synchronous), "", "Poles"));
+        shaftRows.Add(ResultRow.Linear(slipPercent, "%", "Slip"));
+
+        if (slipPercent > 10)
+        {
+            AddWarning($"The slip of {NumberFormatting.FormatInput(slipPercent, 3)} % is far above the 1–8 % of induction motors. "
+                + "So f is probably wrong, or the motor is not an induction motor.");
+        }
+        else if (slipPercent == 0)
+        {
+            AddWarning("n equals the synchronous speed. So the motor is a synchronous motor or runs at no load.");
+        }
+    }
+
+    public override ShareValues SaveInputs() => new()
+    {
+        ["system"] = system.ToString(),
+        ["ratedOutput"] = outputText,
+        ["ratedOutputUnit"] = outputUnit,
+        ["voltage"] = voltText,
+        ["voltageUnit"] = voltUnit,
+        ["efficiency"] = efficiencyText,
+        ["powerFactor"] = powerFactorText,
+        ["startingCurrentRatio"] = startRatioText,
+        ["speed"] = speedText,
+        ["frequency"] = frequencyText,
+    };
+
+    protected override void Load(ShareValues values)
+    {
+        system = values.GetEnum("system", system);
+        outputText = values.Get("ratedOutput", outputText);
+        outputUnit = values.GetUnit("ratedOutputUnit", outputUnit, UnitOption.MachinePower);
+        voltText = values.Get("voltage", voltText);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.MainsVoltage);
+        efficiencyText = values.Get("efficiency", efficiencyText);
+        powerFactorText = values.Get("powerFactor", powerFactorText);
+        startRatioText = values.Get("startingCurrentRatio", startRatioText);
+        speedText = values.Get("speed", speedText);
+        frequencyText = values.Get("frequency", frequencyText);
+    }
+}
