@@ -76,7 +76,7 @@ public static class CardCatalog
         new("magnetic-circuit", "Magnetic circuit with air gap", "fields", typeof(MagneticCircuitCard), isWide: true),
         new("induction", "Induced voltage and force", "fields", typeof(InductionCard)),
 
-        new("phasor", "Complex calculator", "ac", typeof(PhasorCard)),
+        new("phasor", "Complex calculator", "ac", typeof(PhasorCard), isWide: true),
         new("impedance", "Impedance of R, L and C", "ac", typeof(ImpedanceCard), isWide: true),
         new("power", "AC power and compensation", "ac", typeof(PowerCard), isWide: true),
         new("resonance", "Resonant circuit", "ac", typeof(ResonanceCard), isWide: true),
