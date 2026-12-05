@@ -222,33 +222,16 @@ html {
  * still gets the buttons at the bottom.
  */
 .menu-button,
-.menu-sheet,
-.menu-bar {
+.menu-sheet {
     display: none;
 }
 
 @media (hover: none) and (pointer: coarse) {
-    /*
-     * A bar across the bottom carries the two buttons. Without it, the buttons floated over the page,
-     * and the testers found result values hidden behind them while scrolling.
-     */
-    .menu-bar {
-        display: block;
-        position: fixed;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        z-index: 29;
-        height: 56px;
-        background: var(--background);
-        border-top: 1px solid var(--line);
-    }
-
     .menu-button {
         display: block;
         position: fixed;
         right: 14px;
-        bottom: 6px;
+        bottom: 14px;
         z-index: 30;
         width: 44px;
         height: 44px;
@@ -300,12 +283,12 @@ html {
         display: none;
     }
 
-    /* Room below the footer, so the bar at the bottom does not cover its last lines. */
+    /* Room below the footer, so the buttons at the bottom right do not cover its last lines. */
     .page-footer {
         padding-bottom: 72px;
     }
 
-    /* A field reached with Tab or by the keyboard of the phone stops above the bar. */
+    /* A field reached with Tab or by the keyboard of the phone stops above the buttons. */
     html {
         scroll-padding-bottom: 60px;
     }
@@ -460,8 +443,12 @@ html {
     width: auto;
 }
 
-/* A select shows its longest option in full. On a narrow screen its label moves to a line of its own instead. */
-.input-row select {
+/*
+ * A select shows its longest option in full. On a narrow screen its label moves to a line of its own instead.
+ * A wide label already has the whole line, and a longer option there would make the page wider than a phone.
+ * The phone then moves the fixed buttons at the bottom out of sight.
+ */
+.input-row > label:not(.wide) > select {
     min-width: max-content;
 }
 
@@ -830,7 +817,6 @@ tr.marked-input td.unit::after {
     .card-tools,
     .menu-button,
     .menu-sheet,
-    .menu-bar,
     .overlay {
         display: none;
     }
