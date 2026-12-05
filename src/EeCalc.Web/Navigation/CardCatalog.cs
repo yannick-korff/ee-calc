@@ -32,6 +32,7 @@ public sealed class CardEntry
     /// <summary>
     /// A tall card takes two columns of the page, and its content flows in two columns inside,
     /// so it gets about half as high. This applies only with at least two columns. On a phone the card has the full width anyway.
+    /// A card counts as tall if it has a chart or is at least 900 px high in one column of a 1920 px wide window.
     /// </summary>
     public bool IsWide { get; }
 }
@@ -58,10 +59,10 @@ public static class CardCatalog
         new("voltage-divider", "Voltage divider", "dc", typeof(VoltageDividerCard), isWide: true),
         new("thevenin", "Thévenin and Norton source", "dc", typeof(TheveninCard)),
 
-        new("conductor-resistance", "Conductor resistance and temperature", "practice", typeof(ConductorResistanceCard)),
+        new("conductor-resistance", "Conductor resistance and temperature", "practice", typeof(ConductorResistanceCard), isWide: true),
         new("wire-gauge", "AWG and mm²", "practice", typeof(WireGaugeCard)),
         new("voltage-drop", "Voltage drop and cross-section", "practice", typeof(VoltageDropCard), isWide: true),
-        new("fault-loop", "Disconnection and fault loop", "practice", typeof(FaultLoopCard)),
+        new("fault-loop", "Disconnection and fault loop", "practice", typeof(FaultLoopCard), isWide: true),
         new("motor", "Motor current from the nameplate", "practice", typeof(MotorCard)),
         new("rectifier", "Rectifier and smoothing capacitor", "practice", typeof(RectifierCard), isWide: true),
         new("battery", "Battery runtime", "practice", typeof(BatteryCard)),
@@ -72,7 +73,7 @@ public static class CardCatalog
         new("capacitor", "Capacitor geometry", "fields", typeof(CapacitorCard)),
         new("magnetic-field", "Magnetic field of conductors and coils", "fields", typeof(MagneticFieldCard)),
         new("inductor", "Inductor geometry", "fields", typeof(InductorCard)),
-        new("magnetic-circuit", "Magnetic circuit with air gap", "fields", typeof(MagneticCircuitCard)),
+        new("magnetic-circuit", "Magnetic circuit with air gap", "fields", typeof(MagneticCircuitCard), isWide: true),
         new("induction", "Induced voltage and force", "fields", typeof(InductionCard)),
 
         new("phasor", "Complex calculator", "ac", typeof(PhasorCard)),
@@ -90,7 +91,7 @@ public static class CardCatalog
 
         new("fourier", "Fourier series", "signals", typeof(FourierCard), isWide: true),
         new("rms", "Waveform RMS and form factor", "signals", typeof(WaveformCard), isWide: true),
-        new("harmonics", "Harmonics and THD", "signals", typeof(HarmonicsCard)),
+        new("harmonics", "Harmonics and THD", "signals", typeof(HarmonicsCard), isWide: true),
     ];
 
     /// <summary>

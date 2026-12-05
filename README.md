@@ -494,7 +494,7 @@ The folders of EeCalc.Core follow the groups on the page. They all share the nam
 
 The look comes from the shared [terminal style](https://github.com/yannick-korff/terminal-style), which RF EMC Calc uses as well. `index.html` loads it from https://yannick-korff.github.io/terminal-style/v1/terminal.css before the own `app.css`. The shared style holds the colors of both themes, the font, the header and footer, the cards, the input fields, the messages and the touch rules. `app.css` only holds what no other app needs, like the masonry layout, the navigation bar, the result tables, the complex inputs and the charts.
 
-On a wide screen, `js/masonry.js` places every card into the column that ends highest. Cards with charts are marked with `isWide` in the catalog. They take two columns, and their content flows in two columns inside.
+On a wide screen, `js/masonry.js` places every card into the column that ends highest. Cards with charts and cards that are at least 900 px high in one column are marked with `isWide` in the catalog. They take two columns, and their content flows in two columns inside.
 
 ## Development
 
