@@ -8,22 +8,15 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Arrangement
-        <select @bind="arrangement" @bind:after="Calculate">
-            <option value="@Arrangement.StraightConductor">Straight conductor</option>
-            <option value="@Arrangement.ParallelConductors">Parallel conductors</option>
-            <option value="@Arrangement.CircularLoop">Loop, on its axis</option>
-            <option value="@Arrangement.Solenoid">Solenoid, in its centre</option>
-            <option value="@Arrangement.Toroid">Toroid</option>
-        </select>
-    </label>
+    <ChoiceField Label="Arrangement" @bind-Value="arrangement" LabelClass="wide" Changed="Calculate">
+        <option value="@Arrangement.StraightConductor">Straight conductor</option>
+        <option value="@Arrangement.ParallelConductors">Parallel conductors</option>
+        <option value="@Arrangement.CircularLoop">Loop, on its axis</option>
+        <option value="@Arrangement.Solenoid">Solenoid, in its centre</option>
+        <option value="@Arrangement.Toroid">Toroid</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            @(arrangement == Arrangement.ParallelConductors ? "Current I₁" : "Current I")
-            <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="@(arrangement == Arrangement.ParallelConductors ? "Current I₁" : "Current I")" @bind-Text="currentText" Units="EeUnits.Current" @bind-Unit="currentUnit" Changed="Calculate" />
     </span>
 </div>
 
@@ -33,34 +26,18 @@
     {
         case Arrangement.StraightConductor:
             <span class="value-unit">
-                <label>
-                    Distance r
-                    <input inputmode="decimal" @bind="distanceText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="distanceUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Distance r" @bind-Text="distanceText" Units="EeUnits.Length" @bind-Unit="distanceUnit" Changed="Calculate" />
             </span>
             <span class="value-unit">
-                <label>
-                    Conductor Ø (optional)
-                    <input inputmode="decimal" @bind="conductorDiameterText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="conductorDiameterUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Conductor Ø (optional)" @bind-Text="conductorDiameterText" Units="EeUnits.Length" @bind-Unit="conductorDiameterUnit" Changed="Calculate" />
             </span>
             break;
         case Arrangement.ParallelConductors:
             <span class="value-unit">
-                <label>
-                    Current I₂
-                    <input inputmode="decimal" @bind="secondCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Current" @bind-Value="secondCurrentUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Current I₂" @bind-Text="secondCurrentText" Units="EeUnits.Current" @bind-Unit="secondCurrentUnit" Changed="Calculate" />
             </span>
             <span class="value-unit">
-                <label>
-                    Distance a
-                    <input inputmode="decimal" @bind="spacingText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="spacingUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Distance a" @bind-Text="spacingText" Units="EeUnits.Length" @bind-Unit="spacingUnit" Changed="Calculate" />
             </span>
             break;
         case Arrangement.CircularLoop:
@@ -69,18 +46,10 @@
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
             <span class="value-unit">
-                <label>
-                    Radius R
-                    <input inputmode="decimal" @bind="loopRadiusText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="loopRadiusUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Radius R" @bind-Text="loopRadiusText" Units="EeUnits.Length" @bind-Unit="loopRadiusUnit" Changed="Calculate" />
             </span>
             <span class="value-unit">
-                <label>
-                    Axial distance x (optional)
-                    <input inputmode="decimal" @bind="axialDistanceText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="axialDistanceUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Axial distance x (optional)" @bind-Text="axialDistanceText" Units="EeUnits.Length" @bind-Unit="axialDistanceUnit" Changed="Calculate" />
             </span>
             break;
         case Arrangement.Solenoid:
@@ -89,23 +58,12 @@
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
             <span class="value-unit">
-                <label>
-                    Length l
-                    <input inputmode="decimal" @bind="solenoidLengthText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="solenoidLengthUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Length l" @bind-Text="solenoidLengthText" Units="EeUnits.Length" @bind-Unit="solenoidLengthUnit" Changed="Calculate" />
             </span>
             <span class="value-unit">
-                <label>
-                    Coil Ø D (optional)
-                    <input inputmode="decimal" @bind="solenoidDiameterText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="solenoidDiameterUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Coil Ø D (optional)" @bind-Text="solenoidDiameterText" Units="EeUnits.Length" @bind-Unit="solenoidDiameterUnit" Changed="Calculate" />
             </span>
-            <label>
-                <SubscriptText Text="Core permeability µ_r" />
-                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Core permeability µ_r" @bind-Text="permeabilityText" Changed="Calculate" />
             break;
         default:
             <label>
@@ -113,31 +71,19 @@
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
             <span class="value-unit">
-                <label>
-                    Mean radius r
-                    <input inputmode="decimal" @bind="toroidRadiusText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="toroidRadiusUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Mean radius r" @bind-Text="toroidRadiusText" Units="EeUnits.Length" @bind-Unit="toroidRadiusUnit" Changed="Calculate" />
             </span>
-            <label>
-                <SubscriptText Text="Core permeability µ_r" />
-                <input inputmode="decimal" @bind="permeabilityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Core permeability µ_r" @bind-Text="permeabilityText" Changed="Calculate" />
             break;
     }
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Field" Rows="rows" />
-        </div>
-        <p class="formula"><SubscriptText Text="@Formula" /></p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Field" Rows="rows" />
     </div>
-}
+    <p class="formula"><SubscriptText Text="@Formula" /></p>
+</CardResults>
 
 @code {
     private enum Arrangement
@@ -192,7 +138,7 @@
 
     protected override void Compute()
     {
-        if (!InputReader.TryReadNumber(currentText, currentUnit, UnitOption.Current, "current", out double currentAmpere, out errorMessage))
+        if (!InputReader.TryReadNumber(currentText, currentUnit, EeUnits.Current, "current", out double currentAmpere, out errorMessage))
         {
             return;
         }
@@ -216,8 +162,8 @@
 
     private void ComputeStraightConductor(double currentAmpere)
     {
-        if (!InputReader.TryReadPositive(distanceText, distanceUnit, UnitOption.Length, "distance", out double distance, out errorMessage)
-            || !InputReader.TryReadOptionalPositive(conductorDiameterText, conductorDiameterUnit, UnitOption.Length, "conductor diameter", out double? diameter, out errorMessage))
+        if (!InputReader.TryReadPositive(distanceText, distanceUnit, EeUnits.Length, "distance", out double distance, out errorMessage)
+            || !InputReader.TryReadOptionalPositive(conductorDiameterText, conductorDiameterUnit, EeUnits.Length, "conductor diameter", out double? diameter, out errorMessage))
         {
             return;
         }
@@ -239,8 +185,8 @@
 
     private void ComputeParallelConductors(double firstAmpere)
     {
-        if (!InputReader.TryReadNumber(secondCurrentText, secondCurrentUnit, UnitOption.Current, "current I₂", out double secondAmpere, out errorMessage)
-            || !InputReader.TryReadPositive(spacingText, spacingUnit, UnitOption.Length, "distance", out double distance, out errorMessage))
+        if (!InputReader.TryReadNumber(secondCurrentText, secondCurrentUnit, EeUnits.Current, "current I₂", out double secondAmpere, out errorMessage)
+            || !InputReader.TryReadPositive(spacingText, spacingUnit, EeUnits.Length, "distance", out double distance, out errorMessage))
         {
             return;
         }
@@ -266,9 +212,9 @@
         double axialDistance = 0;
 
         if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
-            || !InputReader.TryReadPositive(loopRadiusText, loopRadiusUnit, UnitOption.Length, "radius", out double radius, out errorMessage)
+            || !InputReader.TryReadPositive(loopRadiusText, loopRadiusUnit, EeUnits.Length, "radius", out double radius, out errorMessage)
             || (!string.IsNullOrWhiteSpace(axialDistanceText)
-                && !InputReader.TryReadNotNegative(axialDistanceText, axialDistanceUnit, UnitOption.Length, "axial distance", out axialDistance, out errorMessage)))
+                && !InputReader.TryReadNotNegative(axialDistanceText, axialDistanceUnit, EeUnits.Length, "axial distance", out axialDistance, out errorMessage)))
         {
             return;
         }
@@ -287,8 +233,8 @@
 
         // The diameter changes the main result, so a value that cannot be read is an error and not a warning.
         if (!InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
-            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.Length, lengthName, out double length, out errorMessage)
-            || (isSolenoid && !InputReader.TryReadOptionalPositive(solenoidDiameterText, solenoidDiameterUnit, UnitOption.Length, "coil diameter", out diameter, out errorMessage))
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, EeUnits.Length, lengthName, out double length, out errorMessage)
+            || (isSolenoid && !InputReader.TryReadOptionalPositive(solenoidDiameterText, solenoidDiameterUnit, EeUnits.Length, "coil diameter", out diameter, out errorMessage))
             || !InputReader.TryReadPositive(permeabilityText, "relative permeability µr", out double permeability, out errorMessage))
         {
             return;
@@ -349,26 +295,26 @@
     {
         arrangement = values.GetEnum("arrangement", arrangement);
         currentText = values.Get("current", currentText);
-        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, EeUnits.Current);
         secondCurrentText = values.Get("secondCurrent", secondCurrentText);
-        secondCurrentUnit = values.GetUnit("secondCurrentUnit", secondCurrentUnit, UnitOption.Current);
+        secondCurrentUnit = values.GetUnit("secondCurrentUnit", secondCurrentUnit, EeUnits.Current);
         turnsText = values.Get("turns", turnsText);
         distanceText = values.Get("distance", distanceText);
-        distanceUnit = values.GetUnit("distanceUnit", distanceUnit, UnitOption.Length);
+        distanceUnit = values.GetUnit("distanceUnit", distanceUnit, EeUnits.Length);
         conductorDiameterText = values.Get("conductorDiameter", conductorDiameterText);
-        conductorDiameterUnit = values.GetUnit("conductorDiameterUnit", conductorDiameterUnit, UnitOption.Length);
+        conductorDiameterUnit = values.GetUnit("conductorDiameterUnit", conductorDiameterUnit, EeUnits.Length);
         spacingText = values.Get("spacing", spacingText);
-        spacingUnit = values.GetUnit("spacingUnit", spacingUnit, UnitOption.Length);
+        spacingUnit = values.GetUnit("spacingUnit", spacingUnit, EeUnits.Length);
         loopRadiusText = values.Get("loopRadius", loopRadiusText);
-        loopRadiusUnit = values.GetUnit("loopRadiusUnit", loopRadiusUnit, UnitOption.Length);
+        loopRadiusUnit = values.GetUnit("loopRadiusUnit", loopRadiusUnit, EeUnits.Length);
         axialDistanceText = values.Get("axialDistance", axialDistanceText);
-        axialDistanceUnit = values.GetUnit("axialDistanceUnit", axialDistanceUnit, UnitOption.Length);
+        axialDistanceUnit = values.GetUnit("axialDistanceUnit", axialDistanceUnit, EeUnits.Length);
         solenoidLengthText = values.Get("solenoidLength", solenoidLengthText);
-        solenoidLengthUnit = values.GetUnit("solenoidLengthUnit", solenoidLengthUnit, UnitOption.Length);
+        solenoidLengthUnit = values.GetUnit("solenoidLengthUnit", solenoidLengthUnit, EeUnits.Length);
         solenoidDiameterText = values.Get("solenoidDiameter", solenoidDiameterText);
-        solenoidDiameterUnit = values.GetUnit("solenoidDiameterUnit", solenoidDiameterUnit, UnitOption.Length);
+        solenoidDiameterUnit = values.GetUnit("solenoidDiameterUnit", solenoidDiameterUnit, EeUnits.Length);
         toroidRadiusText = values.Get("toroidRadius", toroidRadiusText);
-        toroidRadiusUnit = values.GetUnit("toroidRadiusUnit", toroidRadiusUnit, UnitOption.Length);
+        toroidRadiusUnit = values.GetUnit("toroidRadiusUnit", toroidRadiusUnit, EeUnits.Length);
         permeabilityText = values.Get("permeability", permeabilityText);
     }
 }

@@ -9,154 +9,93 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        System
-        <select @bind="system" @bind:after="Calculate">
-            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
-            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
-        </select>
-    </label>
+    <ChoiceField Label="System" @bind-Value="system" LabelClass="wide" Changed="Calculate">
+        <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+        <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Rated power S_r" />
-            <input inputmode="decimal" @bind="ratedPowerText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="ratedPowerUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Rated power S_r" @bind-Text="ratedPowerText" Units="EeUnits.ApparentPower" @bind-Unit="ratedPowerUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Primary voltage U_1r" />
-            <input inputmode="decimal" @bind="primaryVoltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="primaryVoltUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Primary voltage U_1r" @bind-Text="primaryVoltText" Units="EeUnits.MainsVoltage" @bind-Unit="primaryVoltUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Secondary voltage U_2r" />
-            <input inputmode="decimal" @bind="secondaryVoltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="secondaryVoltUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Secondary voltage U_2r" @bind-Text="secondaryVoltText" Units="EeUnits.MainsVoltage" @bind-Unit="secondaryVoltUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Load loss P_k" />
-            <input inputmode="decimal" @bind="loadLossText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Power" @bind-Value="loadLossUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Load loss P_k" @bind-Text="loadLossText" Units="EeUnits.Power" @bind-Unit="loadLossUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            No-load loss P₀
-            <input inputmode="decimal" @bind="noLoadLossText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Power" @bind-Value="noLoadLossUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="No-load loss P₀" @bind-Text="noLoadLossText" Units="EeUnits.Power" @bind-Unit="noLoadLossUnit" Changed="Calculate" />
     </span>
 </div>
 
 @* u_k, c and S_kQ together set the short-circuit current. u_k also shares no row with a unit select, where its long label would wrap into three lines on a phone. *@
 <div class="input-row">
-    <label>
-        <SubscriptText Text="Short-circuit impedance u_k (%)" />
-        <input inputmode="decimal" @bind="shortCircuitText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Voltage factor c
-        <select @bind="voltageFactor" @bind:after="Calculate">
-            <option value="@VoltageFactor.Nominal">1.00</option>
-            <option value="@VoltageFactor.Plus5Percent">1.05 (LV, +6 %)</option>
-            <option value="@VoltageFactor.Plus10Percent">1.10 (LV +10 %, MV)</option>
-        </select>
-    </label>
+    <NumberField Label="Short-circuit impedance u_k (%)" @bind-Text="shortCircuitText" Changed="Calculate" />
+    <ChoiceField Label="Voltage factor c" @bind-Value="voltageFactor" Changed="Calculate">
+        <option value="@VoltageFactor.Nominal">1.00</option>
+        <option value="@VoltageFactor.Plus5Percent">1.05 (LV, +6 %)</option>
+        <option value="@VoltageFactor.Plus10Percent">1.10 (LV +10 %, MV)</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Supply short-circuit power S_kQ (optional)" />
-            <input inputmode="decimal" @bind="supplyPowerText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="supplyPowerUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Supply short-circuit power S_kQ (optional)" @bind-Text="supplyPowerText" Units="EeUnits.ApparentPower" @bind-Unit="supplyPowerUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
-    <label>
-        Load given as
-        <select @bind="loadInput" @bind:after="Calculate">
-            <option value="@LoadInput.LoadFactor">Load factor β</option>
-            <option value="@LoadInput.ApparentPower">Apparent power S₂</option>
-            <option value="@LoadInput.Current">Secondary current I₂</option>
-        </select>
-    </label>
+    <ChoiceField Label="Load given as" @bind-Value="loadInput" Changed="Calculate">
+        <option value="@LoadInput.LoadFactor">Load factor β</option>
+        <option value="@LoadInput.ApparentPower">Apparent power S₂</option>
+        <option value="@LoadInput.Current">Secondary current I₂</option>
+    </ChoiceField>
     @if (loadInput == LoadInput.ApparentPower)
     {
         <span class="value-unit">
-            <label>
-                Apparent power S₂
-                <input inputmode="decimal" @bind="loadPowerText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="loadPowerUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Apparent power S₂" @bind-Text="loadPowerText" Units="EeUnits.ApparentPower" @bind-Unit="loadPowerUnit" Changed="Calculate" />
         </span>
     }
     else if (loadInput == LoadInput.Current)
     {
         <span class="value-unit">
-            <label>
-                Secondary current I₂
-                <input inputmode="decimal" @bind="loadCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="loadCurrentUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Secondary current I₂" @bind-Text="loadCurrentText" Units="EeUnits.Current" @bind-Unit="loadCurrentUnit" Changed="Calculate" />
         </span>
     }
     else
     {
-        <label>
-            <SubscriptText Text="Load factor β = I/I_r" />
-            <input inputmode="decimal" @bind="loadFactorText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Load factor β = I/I_r" @bind-Text="loadFactorText" Changed="Calculate" />
     }
 </div>
 
 <div class="input-row">
-    <label>
-        Power factor cos φ
-        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Load type
-        <select @bind="reactivity" @bind:after="Calculate">
-            <option value="@Reactivity.Inductive">Inductive</option>
-            <option value="@Reactivity.Capacitive">Capacitive</option>
-        </select>
-    </label>
-    <label>
-        Load |Z| secondary (Ω, optional)
-        <input inputmode="decimal" @bind="loadImpedanceText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Power factor cos φ" @bind-Text="powerFactorText" Changed="Calculate" />
+    <ChoiceField Label="Load type" @bind-Value="reactivity" Changed="Calculate">
+        <option value="@Reactivity.Inductive">Inductive</option>
+        <option value="@Reactivity.Capacitive">Capacitive</option>
+    </ChoiceField>
+    <NumberField Label="Load |Z| secondary (Ω, optional)" @bind-Text="loadImpedanceText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Rated" Rows="ratedRows" />
-            <ResultGroup Title="Short circuit" Rows="shortCircuitRows" />
-            <ResultGroup Title="At load β" Rows="loadRows" />
-        </div>
-        <p class="formula"><SubscriptText Text="@Formula" /></p>
-
-        @if (efficiencyScale is not null)
-        {
-            <LinePlot Scale="efficiencyScale" Curves="efficiencyCurves" Markers="efficiencyMarkers" Dot="efficiencyDot" DotLabel="Load β"
-                      Description="Efficiency over the load factor at the chosen cos φ." />
-        }
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Rated" Rows="ratedRows" />
+        <ResultGroup Title="Short circuit" Rows="shortCircuitRows" />
+        <ResultGroup Title="At load β" Rows="loadRows" />
     </div>
-}
+    <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+    @if (efficiencyScale is not null)
+    {
+        <LinePlot Scale="efficiencyScale" Curves="efficiencyCurves" Markers="efficiencyMarkers" Dot="efficiencyDot" DotLabel="Load β"
+                  Description="Efficiency over the load factor at the chosen cos φ." />
+    }
+</CardResults>
 
 @code {
     /// <summary>
@@ -237,12 +176,12 @@
 
     protected override void Compute()
     {
-        if (!InputReader.TryReadPositive(ratedPowerText, ratedPowerUnit, UnitOption.ApparentPower, "rated power", out double ratedPower, out errorMessage)
-            || !InputReader.TryReadPositive(primaryVoltText, primaryVoltUnit, UnitOption.MainsVoltage, "primary voltage", out double primaryVolt, out errorMessage)
-            || !InputReader.TryReadPositive(secondaryVoltText, secondaryVoltUnit, UnitOption.MainsVoltage, "secondary voltage", out double secondaryVolt, out errorMessage)
+        if (!InputReader.TryReadPositive(ratedPowerText, ratedPowerUnit, EeUnits.ApparentPower, "rated power", out double ratedPower, out errorMessage)
+            || !InputReader.TryReadPositive(primaryVoltText, primaryVoltUnit, EeUnits.MainsVoltage, "primary voltage", out double primaryVolt, out errorMessage)
+            || !InputReader.TryReadPositive(secondaryVoltText, secondaryVoltUnit, EeUnits.MainsVoltage, "secondary voltage", out double secondaryVolt, out errorMessage)
             || !InputReader.TryReadPercent(shortCircuitText, "short-circuit impedance", out double shortCircuitPercent, out errorMessage)
-            || !InputReader.TryReadNotNegative(loadLossText, loadLossUnit, UnitOption.Power, "load loss", out double loadLoss, out errorMessage)
-            || !InputReader.TryReadNotNegative(noLoadLossText, noLoadLossUnit, UnitOption.Power, "no-load loss", out double noLoadLoss, out errorMessage)
+            || !InputReader.TryReadNotNegative(loadLossText, loadLossUnit, EeUnits.Power, "load loss", out double loadLoss, out errorMessage)
+            || !InputReader.TryReadNotNegative(noLoadLossText, noLoadLossUnit, EeUnits.Power, "no-load loss", out double noLoadLoss, out errorMessage)
             || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
         {
             return;
@@ -376,7 +315,7 @@
         switch (loadInput)
         {
             case LoadInput.ApparentPower:
-                if (!InputReader.TryReadNotNegative(loadPowerText, loadPowerUnit, UnitOption.ApparentPower, "apparent power of the load", out double loadPower, out errorMessage))
+                if (!InputReader.TryReadNotNegative(loadPowerText, loadPowerUnit, EeUnits.ApparentPower, "apparent power of the load", out double loadPower, out errorMessage))
                 {
                     return false;
                 }
@@ -385,7 +324,7 @@
                 break;
 
             case LoadInput.Current:
-                if (!InputReader.TryReadNotNegative(loadCurrentText, loadCurrentUnit, UnitOption.Current, "secondary current", out double loadCurrent, out errorMessage))
+                if (!InputReader.TryReadNotNegative(loadCurrentText, loadCurrentUnit, EeUnits.Current, "secondary current", out double loadCurrent, out errorMessage))
                 {
                     return false;
                 }
@@ -411,7 +350,7 @@
     /// </summary>
     private double? ReadSupplyPower()
     {
-        if (InputReader.TryReadOptionalPositive(supplyPowerText, supplyPowerUnit, UnitOption.ApparentPower, "short-circuit power of the supply", out double? power, out string? message))
+        if (InputReader.TryReadOptionalPositive(supplyPowerText, supplyPowerUnit, EeUnits.ApparentPower, "short-circuit power of the supply", out double? power, out string? message))
         {
             return power;
         }
@@ -492,25 +431,25 @@
     {
         system = values.GetEnum("system", system);
         ratedPowerText = values.Get("ratedPower", ratedPowerText);
-        ratedPowerUnit = values.GetUnit("ratedPowerUnit", ratedPowerUnit, UnitOption.ApparentPower);
+        ratedPowerUnit = values.GetUnit("ratedPowerUnit", ratedPowerUnit, EeUnits.ApparentPower);
         primaryVoltText = values.Get("primaryVoltage", primaryVoltText);
-        primaryVoltUnit = values.GetUnit("primaryVoltageUnit", primaryVoltUnit, UnitOption.MainsVoltage);
+        primaryVoltUnit = values.GetUnit("primaryVoltageUnit", primaryVoltUnit, EeUnits.MainsVoltage);
         secondaryVoltText = values.Get("secondaryVoltage", secondaryVoltText);
-        secondaryVoltUnit = values.GetUnit("secondaryVoltageUnit", secondaryVoltUnit, UnitOption.MainsVoltage);
+        secondaryVoltUnit = values.GetUnit("secondaryVoltageUnit", secondaryVoltUnit, EeUnits.MainsVoltage);
         shortCircuitText = values.Get("shortCircuitImpedance", shortCircuitText);
         loadLossText = values.Get("loadLoss", loadLossText);
-        loadLossUnit = values.GetUnit("loadLossUnit", loadLossUnit, UnitOption.Power);
+        loadLossUnit = values.GetUnit("loadLossUnit", loadLossUnit, EeUnits.Power);
         noLoadLossText = values.Get("noLoadLoss", noLoadLossText);
-        noLoadLossUnit = values.GetUnit("noLoadLossUnit", noLoadLossUnit, UnitOption.Power);
+        noLoadLossUnit = values.GetUnit("noLoadLossUnit", noLoadLossUnit, EeUnits.Power);
         voltageFactor = values.GetEnum("voltageFactor", voltageFactor);
         supplyPowerText = values.Get("supplyShortCircuitPower", supplyPowerText);
-        supplyPowerUnit = values.GetUnit("supplyShortCircuitPowerUnit", supplyPowerUnit, UnitOption.ApparentPower);
+        supplyPowerUnit = values.GetUnit("supplyShortCircuitPowerUnit", supplyPowerUnit, EeUnits.ApparentPower);
         loadInput = values.GetEnum("loadGivenAs", loadInput);
         loadFactorText = values.Get("loadFactor", loadFactorText);
         loadPowerText = values.Get("loadPower", loadPowerText);
-        loadPowerUnit = values.GetUnit("loadPowerUnit", loadPowerUnit, UnitOption.ApparentPower);
+        loadPowerUnit = values.GetUnit("loadPowerUnit", loadPowerUnit, EeUnits.ApparentPower);
         loadCurrentText = values.Get("loadCurrent", loadCurrentText);
-        loadCurrentUnit = values.GetUnit("loadCurrentUnit", loadCurrentUnit, UnitOption.Current);
+        loadCurrentUnit = values.GetUnit("loadCurrentUnit", loadCurrentUnit, EeUnits.Current);
         powerFactorText = values.Get("powerFactor", powerFactorText);
         reactivity = values.GetEnum("loadType", reactivity);
         loadImpedanceText = values.Get("loadImpedance", loadImpedanceText);

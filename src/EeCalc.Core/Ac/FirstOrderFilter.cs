@@ -28,29 +28,12 @@ public enum FilterParts
 /// the passband and the phase is ±45°. With the normalized frequency Ω = f / f_c, the transfer functions are:
 /// H_LP = K / (1 + jΩ) and H_HP = K·jΩ / (1 + jΩ).
 /// A load R_L across the output is seen by the source through R in parallel with R_L (Thévenin), so τ uses R ∥ R_L.
+/// The corner and the parts for a corner come from FirstOrderCorner in calc-kit.
 /// Where R is the series part (RC low-pass, RL high-pass), the load also divides the passband down to
 /// K = R_L / (R + R_L). Where L or C is the series part, R_L lies parallel to R and K stays 1.
 /// </remarks>
 public static class FirstOrderFilter
 {
-    /// <summary>
-    /// The resistance that sets τ: R ∥ R_L with a load, R without one (null).
-    /// </summary>
-    public static double LoadedResistanceOhm(double resistanceOhm, double? loadOhm)
-    {
-        Guard.Positive(resistanceOhm);
-
-        if (loadOhm is not double load)
-        {
-            return resistanceOhm;
-        }
-
-        Guard.Positive(load);
-
-        // The sum of the conductances does not overflow for large R and R_L like the product R·R_L would.
-        return 1 / (1 / resistanceOhm + 1 / load);
-    }
-
     /// <summary>
     /// The passband gain K: R_L / (R + R_L) when R is the series part (RC low-pass, RL high-pass), else 1.
     /// Without a load (null) it is 1.
@@ -69,44 +52,6 @@ public static class FirstOrderFilter
 
         // R_L / (R + R_L) written as 1 / (1 + R/R_L), so a huge R_L cannot overflow the sum.
         return isResistorInSeries ? 1 / (1 + resistanceOhm / load) : 1;
-    }
-
-    public static double CornerFromRc(double resistanceOhm, double capacitanceFarad)
-    {
-        Guard.Positive(resistanceOhm);
-        Guard.Positive(capacitanceFarad);
-
-        return Checked(1 / (2 * Math.PI * resistanceOhm * capacitanceFarad));
-    }
-
-    public static double CornerFromRl(double resistanceOhm, double inductanceHenry)
-    {
-        Guard.Positive(resistanceOhm);
-        Guard.Positive(inductanceHenry);
-
-        return Checked(resistanceOhm / (2 * Math.PI * inductanceHenry));
-    }
-
-    /// <summary>
-    /// The capacitor that gives the corner with the chosen resistor: C = 1 / (2π·f_c·R).
-    /// </summary>
-    public static double CapacitanceForCorner(double cornerHz, double resistanceOhm)
-    {
-        Guard.Positive(cornerHz);
-        Guard.Positive(resistanceOhm);
-
-        return Checked(1 / (2 * Math.PI * cornerHz * resistanceOhm));
-    }
-
-    /// <summary>
-    /// The inductor that gives the corner with the chosen resistor: L = R / (2π·f_c).
-    /// </summary>
-    public static double InductanceForCorner(double cornerHz, double resistanceOhm)
-    {
-        Guard.Positive(cornerHz);
-        Guard.Positive(resistanceOhm);
-
-        return Checked(resistanceOhm / (2 * Math.PI * cornerHz));
     }
 
     /// <summary>
@@ -148,11 +93,5 @@ public static class FirstOrderFilter
     public static double PhaseDegree(FilterType type, double frequencyHz, double cornerHz)
     {
         return Phasor.AngleDegree(Transfer(type, frequencyHz, cornerHz));
-    }
-
-    private static double Checked(double value)
-    {
-        Guard.Positive(value);
-        return value;
     }
 }

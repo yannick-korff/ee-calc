@@ -10,25 +10,16 @@
 <ConventionNote Addition="U_L1N lies at 0°, and the sequence is L1, L2, L3." />
 
 <div class="input-row">
-    <label>
-        Line-to-line voltage U (V)
-        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Connection
-        <select @bind="connection" @bind:after="Calculate">
-            <option value="@ThreePhaseConnection.Star">Star (Y)</option>
-            <option value="@ThreePhaseConnection.Delta">Delta (Δ)</option>
-        </select>
-    </label>
-    <label class="wide">
-        Load given as
-        <select @bind="loadInput" @bind:after="Calculate">
-            <option value="@LoadInput.Impedance">Z per phase</option>
-            <option value="@LoadInput.Measurement">Line current and cos φ</option>
-            <option value="@LoadInput.Power">Active power P and cos φ</option>
-        </select>
-    </label>
+    <NumberField Label="Line-to-line voltage U (V)" @bind-Text="voltText" List="mains-voltages" Changed="Calculate" />
+    <ChoiceField Label="Connection" @bind-Value="connection" Changed="Calculate">
+        <option value="@ThreePhaseConnection.Star">Star (Y)</option>
+        <option value="@ThreePhaseConnection.Delta">Delta (Δ)</option>
+    </ChoiceField>
+    <ChoiceField Label="Load given as" @bind-Value="loadInput" LabelClass="wide" Changed="Calculate">
+        <option value="@LoadInput.Impedance">Z per phase</option>
+        <option value="@LoadInput.Measurement">Line current and cos φ</option>
+        <option value="@LoadInput.Power">Active power P and cos φ</option>
+    </ChoiceField>
 </div>
 
 @if (loadInput != LoadInput.Impedance)
@@ -37,34 +28,20 @@
         @if (loadInput == LoadInput.Measurement)
         {
             <span class="value-unit">
-                <label>
-                    Line current I
-                    <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Line current I" @bind-Text="currentText" Units="EeUnits.Current" @bind-Unit="currentUnit" Changed="Calculate" />
             </span>
         }
         else
         {
             <span class="value-unit">
-                <label>
-                    Active power P
-                    <input inputmode="decimal" @bind="activePowerText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Power" @bind-Value="activePowerUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Active power P" @bind-Text="activePowerText" Units="EeUnits.Power" @bind-Unit="activePowerUnit" Changed="Calculate" />
             </span>
         }
-        <label>
-            Power factor cos φ
-            <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <label>
-            Load type
-            <select @bind="reactivity" @bind:after="Calculate">
-                <option value="@Reactivity.Inductive">Inductive</option>
-                <option value="@Reactivity.Capacitive">Capacitive</option>
-            </select>
-        </label>
+        <NumberField Label="Power factor cos φ" @bind-Text="powerFactorText" Changed="Calculate" />
+        <ChoiceField Label="Load type" @bind-Value="reactivity" Changed="Calculate">
+            <option value="@Reactivity.Inductive">Inductive</option>
+            <option value="@Reactivity.Capacitive">Capacitive</option>
+        </ChoiceField>
     </div>
 }
 else
@@ -72,20 +49,15 @@ else
     <ComplexInput Name="Impedance per phase" Symbol="Z" Unit="Ω" Entry="impedance" OnChange="Calculate" />
 }
 
-<CardMessage Error="@errorMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Phase" Rows="phaseRows" />
-            <ResultGroup Title="Power" Rows="powerRows" />
-        </div>
-        <p class="formula"><SubscriptText Text="@Formula" /></p>
-
-        <PhasorDiagram Arrows="arrows" LegendEntries="Legend" Description="Phasors of the line-to-neutral voltages and the line currents." />
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Phase" Rows="phaseRows" />
+        <ResultGroup Title="Power" Rows="powerRows" />
     </div>
-}
+    <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+    <PhasorDiagram Arrows="arrows" LegendEntries="Legend" Description="Phasors of the line-to-neutral voltages and the line currents." />
+</CardResults>
 
 @code {
     private static readonly IReadOnlyList<(string, CurveStyle)> Legend =
@@ -139,7 +111,7 @@ else
         if (loadInput == LoadInput.Measurement)
         {
             // A measured reactor or capacitor bank has cos φ = 0, so zero is allowed here.
-            if (!InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "line current", out double lineAmpere, out errorMessage)
+            if (!InputReader.TryReadPositive(currentText, currentUnit, EeUnits.Current, "line current", out double lineAmpere, out errorMessage)
                 || !InputReader.TryReadNotNegative(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
             {
                 return;
@@ -156,7 +128,7 @@ else
         else if (loadInput == LoadInput.Power)
         {
             // P = √3·U·I·cos φ needs cos φ > 0, because a load without active power has no current for a given P.
-            if (!InputReader.TryReadPositive(activePowerText, activePowerUnit, UnitOption.Power, "active power", out double activeWatt, out errorMessage)
+            if (!InputReader.TryReadPositive(activePowerText, activePowerUnit, EeUnits.Power, "active power", out double activeWatt, out errorMessage)
                 || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
             {
                 return;
@@ -251,9 +223,9 @@ else
         connection = values.GetEnum("connection", connection);
         loadInput = values.GetEnum("loadGivenAs", loadInput);
         currentText = values.Get("lineCurrent", currentText);
-        currentUnit = values.GetUnit("lineCurrentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("lineCurrentUnit", currentUnit, EeUnits.Current);
         activePowerText = values.Get("activePower", activePowerText);
-        activePowerUnit = values.GetUnit("activePowerUnit", activePowerUnit, UnitOption.Power);
+        activePowerUnit = values.GetUnit("activePowerUnit", activePowerUnit, EeUnits.Power);
         powerFactorText = values.Get("powerFactor", powerFactorText);
         reactivity = values.GetEnum("loadType", reactivity);
         impedance.Load(values, "impedance");

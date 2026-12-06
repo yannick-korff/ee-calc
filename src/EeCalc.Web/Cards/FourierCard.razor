@@ -7,69 +7,49 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Waveform
-        <select @bind="waveform.Shape" @bind:after="Calculate">
-            @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
-            {
-                <option value="@shape">@name</option>
-            }
-        </select>
-    </label>
+    <ChoiceField Label="Waveform" @bind-Value="waveform.Shape" LabelClass="wide" Changed="Calculate">
+        @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
+        {
+            <option value="@shape">@name</option>
+        }
+    </ChoiceField>
     @if (waveform.HasParameter)
     {
-        <label>
-            @waveform.ParameterLabel
-            <input inputmode="decimal" @bind="waveform.ParameterText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="@waveform.ParameterLabel" @bind-Text="waveform.ParameterText" Changed="Calculate" />
     }
 </div>
 
 <div class="input-row">
-    <label>
-        Peak Û (V)
-        <input inputmode="decimal" @bind="peakText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Frequency f (Hz)
-        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Peak Û (V)" @bind-Text="peakText" Changed="Calculate" />
+    <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
     <label>
         Up to order N
         <input inputmode="numeric" @bind="orderText" @bind:event="oninput" @bind:after="Calculate" />
     </label>
-    <label>
-        THD up to order H
-        <select @bind="distortionLimit" @bind:after="Calculate">
-            <option value="All">∞ (exact RMS)</option>
-            <option value="40">40 (IEC 61000-2-2)</option>
-            <option value="50">50 (IEEE 519)</option>
-        </select>
-    </label>
+    <ChoiceField Label="THD up to order H" @bind-Value="distortionLimit" Changed="Calculate">
+        <option value="All">∞ (exact RMS)</option>
+        <option value="40">40 (IEC 61000-2-2)</option>
+        <option value="50">50 (IEEE 519)</option>
+    </ChoiceField>
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Series" Rows="seriesRows" />
-            <ResultGroup Title="Harmonics (RMS)" Rows="harmonicRows" />
-        </div>
-        <p class="formula">u(t) = ū + Σ (a<sub>n</sub>·cos nωt + b<sub>n</sub>·sin nωt), U<sub>n</sub> = √(a<sub>n</sub>² + b<sub>n</sub>²)/√2, THD = √(U₂² + … + U<sub>H</sub>²) / U₁</p>
-
-        @if (spectrum.Count > 0)
-        {
-            <SpectrumChart Bars="spectrum" Description="@SpectrumDescription" />
-        }
-
-        @if (sumScale is not null)
-        {
-            <LinePlot Scale="sumScale" Curves="sumCurves" Description="The waveform and the sum of its harmonics up to the order N over one period." />
-        }
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Series" Rows="seriesRows" />
+        <ResultGroup Title="Harmonics (RMS)" Rows="harmonicRows" />
     </div>
-}
+    <p class="formula">u(t) = ū + Σ (a<sub>n</sub>·cos nωt + b<sub>n</sub>·sin nωt), U<sub>n</sub> = √(a<sub>n</sub>² + b<sub>n</sub>²)/√2, THD = √(U₂² + … + U<sub>H</sub>²) / U₁</p>
+
+    @if (spectrum.Count > 0)
+    {
+        <HarmonicBarChart Bars="spectrum" Description="@SpectrumDescription" />
+    }
+
+    @if (sumScale is not null)
+    {
+        <LinePlot Scale="sumScale" Curves="sumCurves" Description="The waveform and the sum of its harmonics up to the order N over one period." />
+    }
+</CardResults>
 
 @code {
     /// <summary>

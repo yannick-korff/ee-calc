@@ -8,24 +8,15 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Chemistry
-        <select @bind="chemistry" @bind:after="Calculate">
-            <option value="@nameof(CellChemistry.LithiumIon)">Li-ion 3.6 V</option>
-            <option value="@nameof(CellChemistry.LithiumIronPhosphate)">LiFePO₄ 3.2 V</option>
-            <option value="@nameof(CellChemistry.LeadAcid)">Lead-acid 2 V</option>
-            <option value="@nameof(CellChemistry.NickelMetalHydride)">NiMH 1.2 V</option>
-            <option value="@CustomChemistry">Custom</option>
-        </select>
-    </label>
-    <label>
-        <SubscriptText Text="Cell voltage U_cell (V)" />
-        <input inputmode="decimal" disabled="@(chemistry != CustomChemistry)" @bind="CellVoltField" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Cell capacity C_cell (Ah)" />
-        <input inputmode="decimal" @bind="cellCapacityText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="Chemistry" @bind-Value="chemistry" Changed="Calculate">
+        <option value="@nameof(CellChemistry.LithiumIon)">Li-ion 3.6 V</option>
+        <option value="@nameof(CellChemistry.LithiumIronPhosphate)">LiFePO₄ 3.2 V</option>
+        <option value="@nameof(CellChemistry.LeadAcid)">Lead-acid 2 V</option>
+        <option value="@nameof(CellChemistry.NickelMetalHydride)">NiMH 1.2 V</option>
+        <option value="@CustomChemistry">Custom</option>
+    </ChoiceField>
+    <NumberField Label="Cell voltage U_cell (V)" @bind-Text="CellVoltField" Disabled="@(chemistry != CustomChemistry)" Changed="Calculate" />
+    <NumberField Label="Cell capacity C_cell (Ah)" @bind-Text="cellCapacityText" Changed="Calculate" />
     <label>
         Cells in series s
         <input inputmode="numeric" @bind="seriesText" @bind:event="oninput" @bind:after="Calculate" />
@@ -37,56 +28,33 @@
 </div>
 
 <div class="input-row">
-    <label>
-        Load in
-        <select @bind="LoadByPowerChoice" @bind:after="Calculate">
-            <option value="true">Power P</option>
-            <option value="false">Current I</option>
-        </select>
-    </label>
+    <ChoiceField Label="Load in" @bind-Value="LoadByPowerChoice" Changed="Calculate">
+        <option value="true">Power P</option>
+        <option value="false">Current I</option>
+    </ChoiceField>
     @if (loadByPower)
     {
-        <label>
-            Load power P (W)
-            <input inputmode="decimal" @bind="loadPowerText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <label>
-            Efficiency η (%)
-            <input inputmode="decimal" @bind="efficiencyText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Load power P (W)" @bind-Text="loadPowerText" Changed="Calculate" />
+        <NumberField Label="Efficiency η (%)" @bind-Text="efficiencyText" Changed="Calculate" />
     }
     else
     {
-        <label>
-            Load current I (A)
-            <input inputmode="decimal" @bind="loadCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Load current I (A)" @bind-Text="loadCurrentText" Changed="Calculate" />
     }
 </div>
 
 <div class="input-row">
-    <label>
-        Usable depth of discharge DoD (%)
-        <input inputmode="decimal" @bind="depthText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Charge current (A, optional)
-        <input inputmode="decimal" @bind="chargeText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Usable depth of discharge DoD (%)" @bind-Text="depthText" Changed="Calculate" />
+    <NumberField Label="Charge current (A, optional)" @bind-Text="chargeText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Pack" Rows="packRows" />
-            <ResultGroup Title="Use" Rows="useRows" />
-        </div>
-        <p class="formula">U = s·U<sub>cell</sub>, C = p·C<sub>cell</sub>, W = U·C, t = W·DoD·η / P = C·DoD / I, C-rate = I / C</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Pack" Rows="packRows" />
+        <ResultGroup Title="Use" Rows="useRows" />
     </div>
-}
+    <p class="formula">U = s·U<sub>cell</sub>, C = p·C<sub>cell</sub>, W = U·C, t = W·DoD·η / P = C·DoD / I, C-rate = I / C</p>
+</CardResults>
 
 @code {
     private const string CustomChemistry = "Custom";

@@ -8,63 +8,40 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Voltage U after the switch (V)
-        <input inputmode="decimal" @bind="sourceText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Start voltage u_C(0) (V)" />
-        <input inputmode="decimal" @bind="startVoltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Voltage U after the switch (V)" @bind-Text="sourceText" Changed="Calculate" />
+    <NumberField Label="Start voltage u_C(0) (V)" @bind-Text="startVoltText" Changed="Calculate" />
     <span class="value-unit">
-        <label>
-            Resistance R
-            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Resistance R" @bind-Text="resistanceText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Inductance L
-            <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Inductance L" @bind-Text="inductanceText" Units="EeUnits.Inductance" @bind-Unit="inductanceUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            Capacitance C
-            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
     </span>
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Damping" Rows="dampingRows" />
-            @if (responseRows.Count > 0)
-            {
-                <ResultGroup Title="Response" Rows="responseRows" />
-            }
-        </div>
-        <p class="formula">α = R/(2L), ω₀ = 1/√(L·C), ζ = α/ω₀, ω<sub>d</sub> = ω₀·√(1 − ζ²), overshoot = exp(−π·ζ/√(1 − ζ²))</p>
-
-        @if (voltScale is not null && currentScale is not null)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Damping" Rows="dampingRows" />
+        @if (responseRows.Count > 0)
         {
-            <LinePlot Scale="voltScale" Curves="voltCurves" Levels="voltLevels" Markers="markers"
-                      Description="Capacitor voltage over the time after the switch." />
-            <LinePlot Scale="currentScale" Curves="currentCurves"
-                      Description="Current over the time after the switch." />
+            <ResultGroup Title="Response" Rows="responseRows" />
         }
     </div>
-}
+    <p class="formula">α = R/(2L), ω₀ = 1/√(L·C), ζ = α/ω₀, ω<sub>d</sub> = ω₀·√(1 − ζ²), overshoot = exp(−π·ζ/√(1 − ζ²))</p>
+
+    @if (voltScale is not null && currentScale is not null)
+    {
+        <LinePlot Scale="voltScale" Curves="voltCurves" Levels="voltLevels" Markers="markers"
+                  Description="Capacitor voltage over the time after the switch." />
+        <LinePlot Scale="currentScale" Curves="currentCurves"
+                  Description="Current over the time after the switch." />
+    }
+</CardResults>
 
 @code {
     private string sourceText = "10";
@@ -101,9 +78,9 @@
     {
         if (!InputReader.TryReadNumber(sourceText, "voltage U", out double sourceVolt, out errorMessage)
             || !InputReader.TryReadNumber(startVoltText, "start voltage of the capacitor", out double startVolt, out errorMessage)
-            || !InputReader.TryReadNotNegative(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage)
-            || !InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out double inductance, out errorMessage)
-            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+            || !InputReader.TryReadNotNegative(resistanceText, resistanceUnit, EeUnits.Resistance, "resistance R", out double resistance, out errorMessage)
+            || !InputReader.TryReadPositive(inductanceText, inductanceUnit, EeUnits.Inductance, "inductance L", out double inductance, out errorMessage)
+            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", out double capacitance, out errorMessage))
         {
             return;
         }
@@ -237,10 +214,10 @@
         sourceText = values.Get("voltage", sourceText);
         startVoltText = values.Get("startVoltage", startVoltText);
         resistanceText = values.Get("resistance", resistanceText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         inductanceText = values.Get("inductance", inductanceText);
-        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, EeUnits.Inductance);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
     }
 }

@@ -49,24 +49,7 @@ All results can be copied with a click. The accepted forms of a number are liste
 
 ## Navigation
 
-The bar at the top shows the path of the selected card, for example `~/ee-calc/ac/resonance`. Every card has its own link, like `…/ee-calc/#resonance`, which opens the page at that card. The buttons at the top right of each card do the following:
-
-- `link`: Copies the link to the card.
-- `share`: Copies a link that also holds all inputs of the card, for example `…/#three-phase?lineVoltage=400&connection=Delta&impedanceForm=Cartesian&impedance=8&impedanceSecond=6`. Whoever opens it sees the same calculation. Every input has a name in the link. A missing or invalid value keeps the default of the card. So a link still works when a card gets a new input.
-- `☆`: Pins the card to the top of the page. The pinned cards are saved in the own browser only.
-
-A click into a card or on one of its buttons selects it. The selected card keeps a green border after a link, a jump or the search, and `j`, `l` and the arrow keys go on from it. The address in the browser and the title of the tab always name the selected card, for example `…/#resonance` and "Resonant circuit – EE Calc". The card comes first in the title, because a browser cuts long tab titles off at the right. Scrolling changes neither. A link shared in Teams, Slack or mail gets a preview from the Open Graph tags in `index.html`.
-
-| Key | Action |
-|---|---|
-| `/` or Ctrl+K | Search the calculators |
-| `1` … `7` | Jump to a group: dc, practice, fields, ac, transients, three-phase, signals |
-| `j` / `l` | Previous / next card |
-| ← ↑ / → ↓ | Previous / next card. In input fields and in the search, the arrow keys keep their usual function. |
-| `?` | List of the shortcuts |
-| Esc | Close the search or the list |
-
-On touch devices like phones and tablets, a bar at the bottom holds two buttons. They open the search and the groups. The bar has its own background, so no result scrolls under a button and gets hidden.
+The bar at the top shows the path of the selected card, for example `~/ee-calc/ac/resonance`, and every card has its own link, like `…/ee-calc/#resonance`. The keys `1` … `7` jump to the groups dc, practice, fields, ac, transients, three-phase and signals. The buttons of the cards, the other keys and the use on a phone are the same in all calculators and are described in [calc-kit](https://github.com/yannick-korff/calc-kit#navigation).
 
 ## Formulas
 
@@ -410,13 +393,9 @@ THD_F relates the harmonics to the fundamental as IEC 61000-2-2 and IEEE 519 def
 
 ## Conventions
 
-RF EMC Calc follows the same rules, so both tools look and work alike.
+EE Calc follows the [shared conventions](https://github.com/yannick-korff/calc-kit#conventions) of the calculators: marked results, labels, shared links, number input and results. RF EMC Calc follows them as well, so both tools look and work alike.
 
-- **Marked results:** A green, bold row with a "›" in front is the answer of the card, for example the needed smoothing capacitor of the rectifier card. A converter like the level converter of RF EMC Calc has no single answer, so nothing is green there. The row that repeats the entered value is muted and tagged "input".
-- **Labels:** An input shows its name and, if the hint or a formula of the card uses it, its symbol, for example "Inductance L". A fixed unit follows in brackets, for example "Frequency f (Hz)". If a select box next to the field sets the unit, the label has none. "optional" goes last into the brackets. An index is lowered, as in f<sub>c</sub>. In the code, it is written with "_", as in "Corner f_c", and `SubscriptText` lowers it in labels and result tables. A hint is HTML and uses `<sub>` directly. Error messages are plain text, so they name the quantity in words.
-- **Shared links:** The inputs use whole words in camelCase, for example `loadResistance`, and the unit of a field adds `Unit`, as in `frequencyUnit`. A select box stores the name of its option, for example `ThreePhase`. Symbols like `f` or `l` are not used, because they are ambiguous. The app is still in development, so a renamed key has no fallback, and links with the old key lose that value.
-
-All cards use the same conventions, and the AC and three-phase cards repeat them in a short note:
+On top of them, all cards of EE Calc use the conventions below, and the AC and three-phase cards repeat them in a short note:
 
 - **Passive sign convention:** Voltage and current of a load point in the same direction. So a load takes positive active power.
 - **RMS values:** Voltages and currents of AC are RMS values. Peak values are marked with a hat, for example Û, or named "peak".
@@ -426,7 +405,6 @@ All cards use the same conventions, and the AC and three-phase cards repeat them
 - **Reactive power** is signed: Q > 0 for an inductive load and Q < 0 for a capacitive load. S = U·I* = P + jQ.
 - **Complex inputs and results** are given in both forms, cartesian (a + jb) and polar (|z| ∠ φ). The inputs can be switched between both forms.
 - **Three-phase:** U is the line-to-line voltage. U_L1N lies at 0°, and the phase sequence is L1, L2, L3.
-- **Number input:** A decimal point or a decimal comma, an exponent (`1e-3`) and the typographic minus (−) are accepted. A number may end with an SI prefix: `p`, `n`, `u` or `µ`, `k` or `K`, `M`, `G`. So `10k` is 10·10³ and `4.7u` is 4.7·10⁻⁶. The RKM code printed on parts (IEC 60062) works too: `4k7` is 4.7 k, `4R7` is 4.7 and `2M2` is 2.2 M. The prefix multiplies the number before the unit of the select. So `10k` with the unit kΩ gives 10 MΩ. The letter `m` is not accepted, because in a length field it reads as metre to some users and as milli to others. A percent field accepts a trailing `%`.
 - **Units:** A quantity with a wide range has a unit select, and the list holds only the units that occur in practice. For example, an LED current is given in µA, mA or A, and a transformer voltage in V or kV. A capacitance is always shown in pF, nF, µF or F and never in mF, because capacitors are labelled that way (4700 µF).
 - **Marked result by mode:** Which row is the answer can depend on the mode. For example, the rectifier card marks the needed capacitance when it is given a wanted ripple.
 
@@ -476,14 +454,15 @@ src/
     ThreePhase/           balanced and unbalanced loads, power transformer
     Signals/              waveforms, Fourier series, harmonics
   EeCalc.Web/             Blazor WebAssembly user interface
+    CalculatorApp.cs      name, texts and the catalog of all cards, in the order of the page
     Cards/                one component per calculator
-    Charts/               frequency plots, line plots, phasor diagrams, spectra
-    Components/           shared parts of the cards: result tables, unit and complex inputs, messages, lowered indices
-    Inputs/               reading and formatting numbers, units, complex entries
-    Navigation/           catalog of the cards, jumps, links
-    Sharing/              the inputs of a card in a shared link
-    Layout/, Pages/       page frame, navigation bar, start page
-    wwwroot/              own styles, scripts and index.html
+    Charts/               phasor diagrams, harmonic spectrum
+    Components/           the note on the sign conventions of the AC cards
+    Inputs/               the unit lists (EeUnits)
+    Layout/               datalists that several cards share
+    wwwroot/              own styles, icons and index.html
+lib/
+  calc-kit/               the shared base of the calculators, a git submodule (see Development)
 tests/
   EeCalc.Core.Tests/      xUnit tests against reference values from textbooks and standards
   EeCalc.Web.Tests/       bUnit tests that render every card
@@ -492,13 +471,23 @@ tests/
 
 The folders of EeCalc.Core follow the groups on the page. They all share the namespace `EeCalc.Core`, because a card often needs several groups. In EeCalc.Web every folder is its own namespace. The user interface only reads the inputs, calls the formulas in EeCalc.Core and formats the results.
 
-The look comes from the shared [terminal style](https://github.com/yannick-korff/terminal-style), which RF EMC Calc uses as well. `index.html` loads it from https://yannick-korff.github.io/terminal-style/v1/terminal.css before the own `app.css`. The shared style holds the colors of both themes, the font, the header and footer, the cards, the input fields, the messages and the touch rules. `app.css` only holds what no other app needs, like the masonry layout, the navigation bar, the result tables, the complex inputs and the charts.
+Everything that the calculators share comes from [calc-kit](https://github.com/yannick-korff/calc-kit), which sits in `lib/calc-kit` as a git submodule: the formula helpers (decibel, standard values, complex numbers, constants), the card base with its error and share handling, reading and formatting of numbers, the navigation, the layout, the start page, the general charts, `calc-kit.css` and the scripts, and the shared tests in `CalcKit.Testing`. `CalculatorApp.cs` hands the name, the texts and the card catalog to it. A change of the base is made in calc-kit and then taken over here by updating the submodule.
 
-On a wide screen, `js/masonry.js` places every card into the column that ends highest. Cards with charts and cards that are at least 900 px high in one column are marked with `isWide` in the catalog. They take two columns, and their content flows in two columns inside.
+The look comes from the shared [terminal style](https://github.com/yannick-korff/terminal-style), which RF EMC Calc uses as well. `index.html` loads it from https://yannick-korff.github.io/terminal-style/v1/terminal.css before `calc-kit.css` from calc-kit and the own `app.css`. The shared style holds the colors of both themes, the font, the header and footer, the cards, the input fields, the messages and the touch rules. `calc-kit.css` holds what all calculators share but no other app needs, like the masonry layout, the navigation bar, the result tables, the complex inputs and the charts. `app.css` only holds the rules of the own cards and charts.
+
+On a wide screen, `js/masonry.js` of calc-kit places every card into the column that ends highest. Cards with charts and cards that are at least 900 px high in one column are marked with `isWide` in the catalog. They take two columns, and their content flows in two columns inside.
 
 ## Development
 
 The .NET 10 SDK is needed, in the version from `global.json` or a newer patch of it. The app is started locally with:
+
+The shared base is a git submodule, so the repository is cloned with it:
+
+```bash
+git clone --recurse-submodules https://github.com/yannick-korff/ee-calc
+```
+
+In a clone without it, `git submodule update --init` fetches it. To build against another copy of calc-kit, for example a working copy with changes that are not committed yet, the environment variable `CalcKitRoot` names its folder, with a slash at the end.
 
 ```bash
 dotnet run --project src/EeCalc.Web
@@ -514,7 +503,7 @@ dotnet test EeCalc.slnx
 
 The core tests check the formulas against reference values from textbooks, standards and data sheets, each named in a comment. Examples are the resistance of 2.5 mm² copper, the THD of a square wave, √(π²/8 − 1) = 48.34 %, and the longest cable behind a B16 breaker. Edge cases at the limits of the double range are checked against series expansions and limits worked by hand.
 
-The second test project renders every card with bUnit. Each card has a worked example whose expected value was calculated by hand. Generic tests check every card in the catalog:
+The second test project renders every card with bUnit. Each card has a worked example whose expected value was calculated by hand. The generic tests of calc-kit (`CalcKit.Testing`) check every card in the catalog:
 
 - The card has no heading of its own, because the page draws it from the catalog.
 - Changed inputs come back from a shared link. The greyed results after an error depend on the same round trip, because the card computes them from its saved inputs.
@@ -525,7 +514,7 @@ A new card is tested this way without writing a new test. Extreme links, like a 
 
 ## Deployment
 
-Every push to the branch main runs the tests. If all tests pass, the app is built and published to GitHub Pages. Pull requests are tested, but not published. The workflow is defined in `.github/workflows/pages.yml`. For the first deployment, GitHub Pages has to be enabled once in the repository under **Settings → Pages → Source: GitHub Actions**.
+Every push to the branch main runs the tests and, if they pass, publishes the app to GitHub Pages, with the shared workflow of calc-kit (see [Deployment](https://github.com/yannick-korff/calc-kit#deployment)).
 
 ## Limitations
 

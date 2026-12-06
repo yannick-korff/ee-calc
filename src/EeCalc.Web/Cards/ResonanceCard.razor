@@ -8,85 +8,58 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Circuit
-        <select @bind="topology" @bind:after="Calculate">
-            <option value="@NetworkTopology.Series">Series RLC</option>
-            <option value="@NetworkTopology.Parallel">Parallel RLC</option>
-            <option value="@NetworkTopology.CoilParallelCapacitor">Coil (R + L) ∥ C</option>
-        </select>
-    </label>
-    <label class="wide">
-        Find
-        <select @bind="find" @bind:after="Calculate">
-            <option value="@Unknown.Frequency">f₀ from L and C</option>
-            <option value="@Unknown.Capacitance">C for f₀ and L</option>
-            <option value="@Unknown.Inductance">L for f₀ and C</option>
-        </select>
-    </label>
+    <ChoiceField Label="Circuit" @bind-Value="topology" LabelClass="wide" Changed="Calculate">
+        <option value="@NetworkTopology.Series">Series RLC</option>
+        <option value="@NetworkTopology.Parallel">Parallel RLC</option>
+        <option value="@NetworkTopology.CoilParallelCapacitor">Coil (R + L) ∥ C</option>
+    </ChoiceField>
+    <ChoiceField Label="Find" @bind-Value="find" LabelClass="wide" Changed="Calculate">
+        <option value="@Unknown.Frequency">f₀ from L and C</option>
+        <option value="@Unknown.Capacitance">C for f₀ and L</option>
+        <option value="@Unknown.Inductance">L for f₀ and C</option>
+    </ChoiceField>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Resistance R
-            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Resistance R" @bind-Text="resistanceText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
     </span>
     @if (find != Unknown.Frequency)
     {
         <span class="value-unit">
-            <label>
-                Resonance frequency f₀
-                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Frequency" @bind-Value="frequencyUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Resonance frequency f₀" @bind-Text="frequencyText" Units="EeUnits.Frequency" @bind-Unit="frequencyUnit" Changed="Calculate" />
         </span>
     }
     @if (find != Unknown.Inductance)
     {
         <span class="value-unit">
-            <label>
-                Inductance L
-                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Inductance L" @bind-Text="inductanceText" Units="EeUnits.Inductance" @bind-Unit="inductanceUnit" Changed="Calculate" />
         </span>
     }
     @if (find != Unknown.Capacitance)
     {
         <span class="value-unit">
-            <label>
-                Capacitance C
-                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
         </span>
     }
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Resonance" Rows="resonanceRows" />
-            @if (bandRows.Count > 0)
-            {
-                <ResultGroup Title="Bandwidth" Rows="bandRows" />
-            }
-        </div>
-        <p class="formula">@Formula</p>
-
-        @if (scale is not null)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Resonance" Rows="resonanceRows" />
+        @if (bandRows.Count > 0)
         {
-            <FrequencyPlot Scale="scale" ValueUnit="Ω" ValueGridLines="gridLines" Curves="curves" Markers="markers"
-                           Description="Magnitude of the impedance over the frequency, with the resonance and the band edges." />
+            <ResultGroup Title="Bandwidth" Rows="bandRows" />
         }
     </div>
-}
+    <p class="formula">@Formula</p>
+
+    @if (scale is not null)
+    {
+        <FrequencyPlot Scale="scale" ValueUnit="Ω" ValueGridLines="gridLines" Curves="curves" Markers="markers"
+                       Description="Magnitude of the impedance over the frequency, with the resonance and the band edges." />
+    }
+</CardResults>
 
 @code {
     /// <summary>
@@ -145,11 +118,11 @@
         double frequency = 0;
 
         if ((find != Unknown.Frequency
-                && !InputReader.TryReadPositive(frequencyText, frequencyUnit, UnitOption.Frequency, "resonance frequency f₀", out frequency, out errorMessage))
+                && !InputReader.TryReadPositive(frequencyText, frequencyUnit, EeUnits.Frequency, "resonance frequency f₀", out frequency, out errorMessage))
             || (find != Unknown.Inductance
-                && !InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out inductance, out errorMessage))
+                && !InputReader.TryReadPositive(inductanceText, inductanceUnit, EeUnits.Inductance, "inductance L", out inductance, out errorMessage))
             || (find != Unknown.Capacitance
-                && !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out capacitance, out errorMessage)))
+                && !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", out capacitance, out errorMessage)))
         {
             return;
         }
@@ -160,7 +133,7 @@
         {
             string? hint = topology == NetworkTopology.Parallel ? "Leave it empty for a lossless circuit." : null;
 
-            if (!InputReader.TryReadNotNegative(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double value, out errorMessage, hint))
+            if (!InputReader.TryReadNotNegative(resistanceText, resistanceUnit, EeUnits.Resistance, "resistance R", out double value, out errorMessage, hint))
             {
                 return;
             }
@@ -334,12 +307,12 @@
         topology = values.GetEnum("circuit", topology);
         find = values.GetEnum("find", find);
         frequencyText = values.Get("resonanceFrequency", frequencyText);
-        frequencyUnit = values.GetUnit("resonanceFrequencyUnit", frequencyUnit, UnitOption.Frequency);
+        frequencyUnit = values.GetUnit("resonanceFrequencyUnit", frequencyUnit, EeUnits.Frequency);
         resistanceText = values.Get("resistance", resistanceText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         inductanceText = values.Get("inductance", inductanceText);
-        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, EeUnits.Inductance);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
     }
 }

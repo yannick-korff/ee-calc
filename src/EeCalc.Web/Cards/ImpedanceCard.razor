@@ -11,75 +11,47 @@
 <ConventionNote />
 
 <div class="input-row">
-    <label class="wide">
-        Circuit
-        <select @bind="topology" @bind:after="Calculate">
-            <option value="@NetworkTopology.Series">R + L + C in series</option>
-            <option value="@NetworkTopology.Parallel">R ∥ L ∥ C</option>
-            <option value="@NetworkTopology.CoilParallelCapacitor">(R + L) ∥ C</option>
-        </select>
-    </label>
+    <ChoiceField Label="Circuit" @bind-Value="topology" LabelClass="wide" Changed="Calculate">
+        <option value="@NetworkTopology.Series">R + L + C in series</option>
+        <option value="@NetworkTopology.Parallel">R ∥ L ∥ C</option>
+        <option value="@NetworkTopology.CoilParallelCapacitor">(R + L) ∥ C</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            Frequency f
-            <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Frequency" @bind-Value="frequencyUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Frequency f" @bind-Text="frequencyText" Units="EeUnits.Frequency" @bind-Unit="frequencyUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Resistance R
-            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Resistance R" @bind-Text="resistanceText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            Inductance L
-            <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Inductance L" @bind-Text="inductanceText" Units="EeUnits.Inductance" @bind-Unit="inductanceUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            Capacitance C
-            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Voltage U (optional)
-            <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Voltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Voltage U (optional)" @bind-Text="voltText" List="mains-voltages" Units="EeUnits.Voltage" @bind-Unit="voltUnit" Changed="Calculate" />
     </span>
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Impedance" Rows="impedanceRows" />
-            <ResultGroup Title="Equivalents" Rows="equivalentRows" />
-            @if (powerRows.Count > 0)
-            {
-                <ResultGroup Title="With U" Rows="powerRows" />
-            }
-        </div>
-        <p class="formula">Y = 1/Z = G + jB, S = U·I* = P + jQ, I = U/Z</p>
-
-        <PhasorDiagram Arrows="arrows" Curves="locus" LegendEntries="Legend" Description="Locus of the impedance over the frequency, with Z at f." />
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Impedance" Rows="impedanceRows" />
+        <ResultGroup Title="Equivalents" Rows="equivalentRows" />
+        @if (powerRows.Count > 0)
+        {
+            <ResultGroup Title="With U" Rows="powerRows" />
+        }
     </div>
-}
+    <p class="formula">Y = 1/Z = G + jB, S = U·I* = P + jQ, I = U/Z</p>
+
+    <PhasorDiagram Arrows="arrows" Curves="locus" LegendEntries="Legend" Description="Locus of the impedance over the frequency, with Z at f." />
+</CardResults>
 
 @code {
     private static readonly IReadOnlyList<(string, CurveStyle)> Legend = [("Z at f", CurveStyle.Main), ("Locus Z(f)", CurveStyle.Dotted)];
@@ -118,10 +90,10 @@
         double? capacitance = null;
 
         // R and L may be 0 Ω or 0 H, which shorts a parallel circuit. C must be greater than zero.
-        if (!TryReadOptional(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", allowZero: true, out resistance)
-            || !TryReadOptional(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", allowZero: true, out inductance)
-            || !TryReadOptional(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", allowZero: false, out capacitance)
-            || !InputReader.TryReadPositive(frequencyText, frequencyUnit, UnitOption.Frequency, "frequency", out double frequency, out errorMessage))
+        if (!TryReadOptional(resistanceText, resistanceUnit, EeUnits.Resistance, "resistance R", allowZero: true, out resistance)
+            || !TryReadOptional(inductanceText, inductanceUnit, EeUnits.Inductance, "inductance L", allowZero: true, out inductance)
+            || !TryReadOptional(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", allowZero: false, out capacitance)
+            || !InputReader.TryReadPositive(frequencyText, frequencyUnit, EeUnits.Frequency, "frequency", out double frequency, out errorMessage))
         {
             return;
         }
@@ -210,7 +182,7 @@
 
     private void AddPower(Complex impedance)
     {
-        if (!InputReader.TryReadOptionalPositive(voltText, voltUnit, UnitOption.Voltage, "voltage", out double? volt, out string? message))
+        if (!InputReader.TryReadOptionalPositive(voltText, voltUnit, EeUnits.Voltage, "voltage", out double? volt, out string? message))
         {
             AddWarning(OptionalInputWarning.For(message!, "the current and the powers"));
             return;
@@ -284,14 +256,14 @@
     {
         topology = values.GetEnum("circuit", topology);
         frequencyText = values.Get("frequency", frequencyText);
-        frequencyUnit = values.GetUnit("frequencyUnit", frequencyUnit, UnitOption.Frequency);
+        frequencyUnit = values.GetUnit("frequencyUnit", frequencyUnit, EeUnits.Frequency);
         resistanceText = values.Get("resistance", resistanceText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         inductanceText = values.Get("inductance", inductanceText);
-        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, EeUnits.Inductance);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
         voltText = values.Get("voltage", voltText);
-        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.Voltage);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, EeUnits.Voltage);
     }
 }

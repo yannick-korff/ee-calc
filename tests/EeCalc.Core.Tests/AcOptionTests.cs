@@ -710,31 +710,7 @@ public class AcOptionTests
 
     // FirstOrderFilter: RC and RL parts
 
-    /// <summary>
-    /// RC: f_c = 1/(2π · 10 Ω · 100 µF) = 159.155 Hz. RL: f_c = R/(2π·L) = 10 Ω/(2π · 10 mH) = 159.155 Hz.
-    /// Both have τ = 1 ms, so the same corner.
-    /// </summary>
-    [Fact]
-    public void RcAndRlWithTheSameTimeConstantHaveTheSameCorner()
-    {
-        AssertRelative(OmegaThousandHz, FirstOrderFilter.CornerFromRc(10, 100e-6));
-        AssertRelative(OmegaThousandHz, FirstOrderFilter.CornerFromRl(10, 10e-3));
-        AssertRelative(100e-6, FirstOrderFilter.CapacitanceForCorner(OmegaThousandHz, 10));
-        AssertRelative(10e-3, FirstOrderFilter.InductanceForCorner(OmegaThousandHz, 10));
-    }
-
     // FirstOrderFilter: load R_L across the output
-
-    /// <summary>
-    /// R ∥ R_L = 1/(1/1 kΩ + 1/1 kΩ) = 500 Ω. Without a load the resistance stays R.
-    /// </summary>
-    [Fact]
-    public void TheLoadLiesParallelToR()
-    {
-        Assert.Equal(500, FirstOrderFilter.LoadedResistanceOhm(1e3, 1e3), 1e-9);
-        Assert.Equal(1e3, FirstOrderFilter.LoadedResistanceOhm(1e3, null));
-        AssertRelative(1e300 / 2, FirstOrderFilter.LoadedResistanceOhm(1e300, 1e300));
-    }
 
     /// <summary>
     /// R = 1 kΩ and R_L = 3 kΩ: where R is the series part (RC low-pass, RL high-pass), K = 3/(1 + 3) = 0.75.
@@ -772,8 +748,8 @@ public class AcOptionTests
         Complex acrossOutput = Phasor.Parallel(isResistorInSeries ? reactive : resistance, load);
         Complex divider = acrossOutput / (inSeries + acrossOutput);
 
-        double loaded = FirstOrderFilter.LoadedResistanceOhm(resistance, load);
-        double corner = parts == FilterParts.Rc ? FirstOrderFilter.CornerFromRc(loaded, 1e-6) : FirstOrderFilter.CornerFromRl(loaded, 0.5);
+        double loaded = FirstOrderCorner.LoadedResistanceOhm(resistance, load);
+        double corner = parts == FilterParts.Rc ? FirstOrderCorner.FromRcHz(loaded, 1e-6) : FirstOrderCorner.FromRlHz(loaded, 0.5);
         double gain = FirstOrderFilter.PassbandGain(parts, type, resistance, load);
 
         AssertComplex(divider, FirstOrderFilter.Transfer(type, frequency, corner, gain), 1e-12);
@@ -789,7 +765,7 @@ public class AcOptionTests
     [Fact]
     public void ALoadedLowPassIsThreeDecibelBelowItsPassbandAtTheCorner()
     {
-        double corner = FirstOrderFilter.CornerFromRc(FirstOrderFilter.LoadedResistanceOhm(1e3, 1e3), 1e-6);
+        double corner = FirstOrderCorner.FromRcHz(FirstOrderCorner.LoadedResistanceOhm(1e3, 1e3), 1e-6);
         double gain = FirstOrderFilter.PassbandGain(FilterParts.Rc, FilterType.LowPass, 1e3, 1e3);
 
         Assert.Equal(318.310, corner, 1e-3);
@@ -801,30 +777,9 @@ public class AcOptionTests
     [Fact]
     public void ALoadOrPassbandGainThatIsNotPositiveIsRejected()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.LoadedResistanceOhm(1e3, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.PassbandGain(FilterParts.Rc, FilterType.LowPass, 1e3, -1));
         Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.Transfer(FilterType.LowPass, 1e3, 1e3, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.GainDb(FilterType.HighPass, 1e3, 1e3, double.NaN));
-    }
-
-    [Fact]
-    public void ZeroPartsAreRejected()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CornerFromRc(0, 1e-6));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CornerFromRc(1e3, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CornerFromRl(1e3, 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CapacitanceForCorner(0, 1e3));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.InductanceForCorner(1e3, 0));
-    }
-
-    /// <summary>
-    /// 1/(2π · 1e-200 Ω · 1e-200 F) overflows to infinity, which is rejected instead of returned.
-    /// </summary>
-    [Fact]
-    public void ACornerThatOverflowsIsRejected()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CornerFromRc(1e-200, 1e-200));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FirstOrderFilter.CornerFromRl(1e200, 1e-200));
     }
 
     // Phasor

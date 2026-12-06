@@ -8,74 +8,43 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        System
-        <select @bind="system" @bind:after="Calculate">
-            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
-            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
-        </select>
-    </label>
+    <ChoiceField Label="System" @bind-Value="system" LabelClass="wide" Changed="Calculate">
+        <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+        <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            Rated output P
-            <input inputmode="decimal" @bind="outputText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.MachinePower" @bind-Value="outputUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Rated output P" @bind-Text="outputText" Units="EeUnits.MachinePower" @bind-Unit="outputUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            @(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U" : "Voltage U")
-            <input inputmode="decimal" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="@(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U" : "Voltage U")" @bind-Text="voltText" Units="EeUnits.MainsVoltage" @bind-Unit="voltUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
-    <label>
-        Efficiency η (%)
-        <input inputmode="decimal" @bind="efficiencyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Power factor cos φ
-        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Starting current ratio I_A/I_N (optional)" />
-        <input inputmode="decimal" @bind="startRatioText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Efficiency η (%)" @bind-Text="efficiencyText" Changed="Calculate" />
+    <NumberField Label="Power factor cos φ" @bind-Text="powerFactorText" Changed="Calculate" />
+    <NumberField Label="Starting current ratio I_A/I_N (optional)" @bind-Text="startRatioText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Speed n (1/min, optional)
-        <input inputmode="decimal" @bind="speedText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Frequency f (Hz)
-        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Speed n (1/min, optional)" @bind-Text="speedText" Changed="Calculate" />
+    <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Supply" Rows="supplyRows" />
-            @if (startRows.Count > 0)
-            {
-                <ResultGroup Title="Start" Rows="startRows" />
-            }
-            @if (shaftRows.Count > 0)
-            {
-                <ResultGroup Title="Shaft" Rows="shaftRows" />
-            }
-        </div>
-        <p class="formula">P₁ = P/η, I = P₁ / (√3·U·cos φ) (single-phase: U·cos φ), M = P / (2π·n/60), s = (n<sub>s</sub> − n)/n<sub>s</sub> with n<sub>s</sub> = 60·f/p</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Supply" Rows="supplyRows" />
+        @if (startRows.Count > 0)
+        {
+            <ResultGroup Title="Start" Rows="startRows" />
+        }
+        @if (shaftRows.Count > 0)
+        {
+            <ResultGroup Title="Shaft" Rows="shaftRows" />
+        }
     </div>
-}
+    <p class="formula">P₁ = P/η, I = P₁ / (√3·U·cos φ) (single-phase: U·cos φ), M = P / (2π·n/60), s = (n<sub>s</sub> − n)/n<sub>s</sub> with n<sub>s</sub> = 60·f/p</p>
+</CardResults>
 
 @code {
     private PhaseSystem system = PhaseSystem.ThreePhase;
@@ -102,8 +71,8 @@
 
     protected override void Compute()
     {
-        if (!InputReader.TryReadPositive(outputText, outputUnit, UnitOption.MachinePower, "rated output P", out double outputWatt, out errorMessage)
-            || !InputReader.TryReadPositive(voltText, voltUnit, UnitOption.MainsVoltage, "voltage U", out double volt, out errorMessage)
+        if (!InputReader.TryReadPositive(outputText, outputUnit, EeUnits.MachinePower, "rated output P", out double outputWatt, out errorMessage)
+            || !InputReader.TryReadPositive(voltText, voltUnit, EeUnits.MainsVoltage, "voltage U", out double volt, out errorMessage)
             || !InputReader.TryReadFraction(efficiencyText, "efficiency η", out double efficiency, out errorMessage)
             || !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out double powerFactor, out errorMessage))
         {
@@ -221,9 +190,9 @@
     {
         system = values.GetEnum("system", system);
         outputText = values.Get("ratedOutput", outputText);
-        outputUnit = values.GetUnit("ratedOutputUnit", outputUnit, UnitOption.MachinePower);
+        outputUnit = values.GetUnit("ratedOutputUnit", outputUnit, EeUnits.MachinePower);
         voltText = values.Get("voltage", voltText);
-        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.MainsVoltage);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, EeUnits.MainsVoltage);
         efficiencyText = values.Get("efficiency", efficiencyText);
         powerFactorText = values.Get("powerFactor", powerFactorText);
         startRatioText = values.Get("startingCurrentRatio", startRatioText);

@@ -6,47 +6,31 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Known
-        <select @bind="inputs" @bind:after="Calculate">
-            <option value="@OhmsLawInputs.VoltageCurrent">U and I</option>
-            <option value="@OhmsLawInputs.VoltageResistance">U and R</option>
-            <option value="@OhmsLawInputs.VoltagePower">U and P</option>
-            <option value="@OhmsLawInputs.CurrentResistance">I and R</option>
-            <option value="@OhmsLawInputs.CurrentPower">I and P</option>
-            <option value="@OhmsLawInputs.ResistancePower">R and P</option>
-        </select>
-    </label>
+    <ChoiceField Label="Known" @bind-Value="inputs" LabelClass="wide" Changed="Calculate">
+        <option value="@OhmsLawInputs.VoltageCurrent">U and I</option>
+        <option value="@OhmsLawInputs.VoltageResistance">U and R</option>
+        <option value="@OhmsLawInputs.VoltagePower">U and P</option>
+        <option value="@OhmsLawInputs.CurrentResistance">I and R</option>
+        <option value="@OhmsLawInputs.CurrentPower">I and P</option>
+        <option value="@OhmsLawInputs.ResistancePower">R and P</option>
+    </ChoiceField>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            @FirstQuantity.Label
-            <input inputmode="decimal" @bind="FirstQuantity.Text" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="FirstQuantity.Units" @bind-Value="FirstQuantity.Unit" @bind-Value:after="Calculate" />
+        <NumberField Label="@FirstQuantity.Label" @bind-Text="FirstQuantity.Text" Units="FirstQuantity.Units" @bind-Unit="FirstQuantity.Unit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            @SecondQuantity.Label
-            <input inputmode="decimal" @bind="SecondQuantity.Text" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="SecondQuantity.Units" @bind-Value="SecondQuantity.Unit" @bind-Value:after="Calculate" />
+        <NumberField Label="@SecondQuantity.Label" @bind-Text="SecondQuantity.Text" Units="SecondQuantity.Units" @bind-Unit="SecondQuantity.Unit" Changed="Calculate" />
     </span>
 </div>
 
-<CardMessage Error="@errorMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Resistor" Rows="rows" />
-        </div>
-        <p class="formula">U = R·I, P = U·I = I²·R = U²/R</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Resistor" Rows="rows" />
     </div>
-}
+    <p class="formula">U = R·I, P = U·I = I²·R = U²/R</p>
+</CardResults>
 
 @code {
     /// <summary>
@@ -75,10 +59,10 @@
     private OhmsLawInputs inputs = OhmsLawInputs.VoltageCurrent;
 
     // The defaults belong together (12 V, 500 mA, 24 Ω, 6 W), so every pair gives the same resistor at first.
-    private readonly QuantityInput voltage = new("Voltage U", "voltage", UnitOption.Voltage, "12", "V");
-    private readonly QuantityInput current = new("Current I", "current", UnitOption.Current, "500", "mA");
-    private readonly QuantityInput resistance = new("Resistance R", "resistance", UnitOption.Resistance, "24", "Ω");
-    private readonly QuantityInput power = new("Power P", "power", UnitOption.Power, "6", "W");
+    private readonly QuantityInput voltage = new("Voltage U", "voltage", EeUnits.Voltage, "12", "V");
+    private readonly QuantityInput current = new("Current I", "current", EeUnits.Current, "500", "mA");
+    private readonly QuantityInput resistance = new("Resistance R", "resistance", EeUnits.Resistance, "24", "Ω");
+    private readonly QuantityInput power = new("Power P", "power", EeUnits.Power, "6", "W");
 
     private List<ResultRow> rows = [];
 

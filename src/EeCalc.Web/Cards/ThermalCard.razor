@@ -7,76 +7,47 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Power loss P (W)
-        <input inputmode="decimal" @bind="powerText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Ambient temperature T_a (°C)" />
-        <input inputmode="decimal" @bind="ambientText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Maximum junction temperature T_jmax (°C)" />
-        <input inputmode="decimal" @bind="maximumText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Power loss P (W)" @bind-Text="powerText" Changed="Calculate" />
+    <NumberField Label="Ambient temperature T_a (°C)" @bind-Text="ambientText" Changed="Calculate" />
+    <NumberField Label="Maximum junction temperature T_jmax (°C)" @bind-Text="maximumText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Heat sink
-        <select @bind="HeatSinkChoice" @bind:after="Calculate">
-            <option value="true">With</option>
-            <option value="false">Without</option>
-        </select>
-    </label>
+    <ChoiceField Label="Heat sink" @bind-Value="HeatSinkChoice" Changed="Calculate">
+        <option value="true">With</option>
+        <option value="false">Without</option>
+    </ChoiceField>
     @if (heatSink)
     {
-        <label>
-            <SubscriptText Text="Junction to case R_thJC (K/W)" />
-            <input inputmode="decimal" @bind="junctionCaseText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <label>
-            <SubscriptText Text="Case to sink R_thCS (K/W)" />
-            <input inputmode="decimal" @bind="caseSinkText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <label>
-            <SubscriptText Text="Sink to ambient R_thSA (K/W)" />
-            <input inputmode="decimal" @bind="sinkAmbientText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Junction to case R_thJC (K/W)" @bind-Text="junctionCaseText" Changed="Calculate" />
+        <NumberField Label="Case to sink R_thCS (K/W)" @bind-Text="caseSinkText" Changed="Calculate" />
+        <NumberField Label="Sink to ambient R_thSA (K/W)" @bind-Text="sinkAmbientText" Changed="Calculate" />
     }
     else
     {
-        <label>
-            <SubscriptText Text="Junction to ambient R_thJA (K/W)" />
-            <input inputmode="decimal" @bind="junctionAmbientText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Junction to ambient R_thJA (K/W)" @bind-Text="junctionAmbientText" Changed="Calculate" />
     }
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Temperatures" Rows="temperatureRows" />
-            <ResultGroup Title="Limits" Rows="limitRows" />
-        </div>
-        @if (heatSink)
-        {
-            <p class="formula">
-                T<sub>j</sub> = T<sub>a</sub> + P·(R<sub>thJC</sub> + R<sub>thCS</sub> + R<sub>thSA</sub>),
-                R<sub>thSA,max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/P − R<sub>thJC</sub> − R<sub>thCS</sub>
-            </p>
-        }
-        else
-        {
-            <p class="formula">
-                T<sub>j</sub> = T<sub>a</sub> + P·R<sub>thJA</sub>, P<sub>max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/R<sub>thJA</sub>
-            </p>
-        }
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Temperatures" Rows="temperatureRows" />
+        <ResultGroup Title="Limits" Rows="limitRows" />
     </div>
-}
+    @if (heatSink)
+    {
+        <p class="formula">
+            T<sub>j</sub> = T<sub>a</sub> + P·(R<sub>thJC</sub> + R<sub>thCS</sub> + R<sub>thSA</sub>),
+            R<sub>thSA,max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/P − R<sub>thJC</sub> − R<sub>thCS</sub>
+        </p>
+    }
+    else
+    {
+        <p class="formula">
+            T<sub>j</sub> = T<sub>a</sub> + P·R<sub>thJA</sub>, P<sub>max</sub> = (T<sub>jmax</sub> − T<sub>a</sub>)/R<sub>thJA</sub>
+        </p>
+    }
+</CardResults>
 
 @code {
     private string powerText = "15";

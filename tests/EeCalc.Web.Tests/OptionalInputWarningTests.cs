@@ -1,29 +1,14 @@
 using Bunit;
-using EeCalc.Web.Cards;
+using CalcKit.Testing;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace EeCalc.Web.Tests;
 
 /// <summary>
 /// The warning for an optional input that cannot be read. All cards word it the same way.
 /// </summary>
-public class OptionalInputWarningTests : BunitContext
+public class OptionalInputWarningTests : CardTestContext<TestedCalculator>
 {
-    public OptionalInputWarningTests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<CardNavigator>();
-    }
-
-    [Fact]
-    public void TheWarningAddsWhatTheCardLeavesOut()
-    {
-        Assert.Equal(
-            "The frequency is not a number. Without it, the card leaves out the gain and the phase at f.",
-            OptionalInputWarning.For("The frequency is not a number.", "the gain and the phase at f"));
-    }
-
     /// <summary>
     /// Each card names its own consequence. The main results stay, so the message is a warning and the results are not stale.
     /// </summary>
@@ -36,11 +21,9 @@ public class OptionalInputWarningTests : BunitContext
     [InlineData("rectifier", "ripple=abc", "the needed capacitance")]
     public async Task AnUnreadableOptionalInputKeepsTheResultsAndSaysWhatIsLeftOut(string cardId, string inputs, string leftOut)
     {
-        CardEntry entry = CardCatalog.All.Single(card => card.Id == cardId);
-        IRenderedComponent<DynamicComponent> card =
-            Render<DynamicComponent>(parameters => parameters.Add(component => component.Type, entry.ComponentType));
+        IRenderedComponent<DynamicComponent> card = RenderCard(cardId);
 
-        await card.InvokeAsync(() => ((IShareableCard)card.Instance.Instance!).LoadInputs(ShareValues.Parse(inputs)));
+        await LoadInputsAsync(card, ShareValues.Parse(inputs));
 
         Assert.Empty(card.FindAll(".message.error"));
         Assert.Empty(card.FindAll(".results.stale"));

@@ -7,22 +7,12 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Fundamental I₁
-        <input inputmode="decimal" @bind="fundamentalText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" Label="Current unit" />
-    <label>
-        DC part I₀ (@currentUnit, optional)
-        <input inputmode="decimal" @bind="dcText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Harmonics in
-        <select @bind="InPercentChoice" @bind:after="Calculate">
-            <option value="true">% of I₁</option>
-            <option value="false">@currentUnit</option>
-        </select>
-    </label>
+    <NumberField Label="Fundamental I₁" @bind-Text="fundamentalText" Units="EeUnits.Current" @bind-Unit="currentUnit" UnitLabel="Current unit" Changed="Calculate" />
+    <NumberField Label="@($"DC part I₀ ({currentUnit}, optional)")" @bind-Text="dcText" Changed="Calculate" />
+    <ChoiceField Label="Harmonics in" @bind-Value="InPercentChoice" Changed="Calculate">
+        <option value="true">% of I₁</option>
+        <option value="false">@currentUnit</option>
+    </ChoiceField>
 </div>
 
 <table class="input-table harmonic-table">
@@ -45,44 +35,27 @@
 </table>
 
 <div class="input-row">
-    <label>
-        Displacement factor cos φ₁ (optional)
-        <input inputmode="decimal" @bind="displacementText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Fundamental
-        <select @bind="CapacitiveChoice" @bind:after="Calculate">
-            <option value="false">inductive</option>
-            <option value="true">capacitive</option>
-        </select>
-    </label>
-    <label>
-        Voltage U (V, optional)
-        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="@($"Demand current I_L ({currentUnit}, optional)")" />
-        <input inputmode="decimal" @bind="demandText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Displacement factor cos φ₁ (optional)" @bind-Text="displacementText" Changed="Calculate" />
+    <ChoiceField Label="Fundamental" @bind-Value="CapacitiveChoice" Changed="Calculate">
+        <option value="false">inductive</option>
+        <option value="true">capacitive</option>
+    </ChoiceField>
+    <NumberField Label="Voltage U (V, optional)" @bind-Text="voltText" List="mains-voltages" Changed="Calculate" />
+    <NumberField Label="@($"Demand current I_L ({currentUnit}, optional)")" @bind-Text="demandText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Distortion" Rows="distortionRows" />
-            @if (powerRows.Count > 0)
-            {
-                <ResultGroup Title="Power factor" Rows="powerRows" />
-            }
-        </div>
-        <p class="formula">I = √(I₀² + I₁² + ΣI<sub>n</sub>²), THD<sub>F</sub> = √ΣI<sub>n</sub>² / I₁, THD<sub>R</sub> = √ΣI<sub>n</sub>² / I, λ = P/S = (I₁/I)·cos φ₁, D = U·√(I₀² + ΣI<sub>n</sub>²), TDD = √ΣI<sub>n</sub>² / I<sub>L</sub></p>
-
-        <SpectrumChart Bars="spectrum" Description="Spectrum: each harmonic in percent of the fundamental. Order 0 is the DC part." />
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Distortion" Rows="distortionRows" />
+        @if (powerRows.Count > 0)
+        {
+            <ResultGroup Title="Power factor" Rows="powerRows" />
+        }
     </div>
-}
+    <p class="formula">I = √(I₀² + I₁² + ΣI<sub>n</sub>²), THD<sub>F</sub> = √ΣI<sub>n</sub>² / I₁, THD<sub>R</sub> = √ΣI<sub>n</sub>² / I, λ = P/S = (I₁/I)·cos φ₁, D = U·√(I₀² + ΣI<sub>n</sub>²), TDD = √ΣI<sub>n</sub>² / I<sub>L</sub></p>
+
+    <HarmonicBarChart Bars="spectrum" Description="Spectrum: each harmonic in percent of the fundamental. Order 0 is the DC part." />
+</CardResults>
 
 @code {
     private const int RowCount = 6;
@@ -134,7 +107,7 @@
 
     protected override void Compute()
     {
-        if (!InputReader.TryReadPositive(fundamentalText, currentUnit, UnitOption.Current, "fundamental I₁", out double fundamental, out errorMessage))
+        if (!InputReader.TryReadPositive(fundamentalText, currentUnit, EeUnits.Current, "fundamental I₁", out double fundamental, out errorMessage))
         {
             return;
         }
@@ -142,7 +115,7 @@
         double dc = 0;
 
         if (!string.IsNullOrWhiteSpace(dcText)
-            && !InputReader.TryReadNumber(dcText, currentUnit, UnitOption.Current, "DC part", out dc, out errorMessage))
+            && !InputReader.TryReadNumber(dcText, currentUnit, EeUnits.Current, "DC part", out dc, out errorMessage))
         {
             return;
         }
@@ -172,7 +145,7 @@
 
             bool isValid = inPercent
                 ? InputReader.TryReadNotNegative(valueTexts[row], $"harmonic of order {order}", out value, out errorMessage)
-                : InputReader.TryReadNotNegative(valueTexts[row], currentUnit, UnitOption.Current, $"harmonic of order {order}", out value, out errorMessage);
+                : InputReader.TryReadNotNegative(valueTexts[row], currentUnit, EeUnits.Current, $"harmonic of order {order}", out value, out errorMessage);
 
             if (!isValid)
             {
@@ -220,7 +193,7 @@
     /// </summary>
     private void AddDemandRow(Harmonics spectrumData)
     {
-        if (!InputReader.TryReadOptionalPositive(demandText, currentUnit, UnitOption.Current, "demand current I_L", out double? demand, out string? message))
+        if (!InputReader.TryReadOptionalPositive(demandText, currentUnit, EeUnits.Current, "demand current I_L", out double? demand, out string? message))
         {
             AddWarning(OptionalInputWarning.For(message!, "the TDD"));
             return;
@@ -316,7 +289,7 @@
     protected override void Load(ShareValues values)
     {
         fundamentalText = values.Get("fundamental", fundamentalText);
-        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, EeUnits.Current);
         dcText = values.Get("dcPart", dcText);
         inPercent = values.GetBool("percent", inPercent);
         displacementText = values.Get("displacementFactor", displacementText);

@@ -57,7 +57,7 @@ public sealed class Resonance
     /// <summary>
     /// The frequency of the undamped circuit, 1 / (2π·√(L·C)).
     /// </summary>
-    public double UndampedHz => 1 / (2 * Math.PI * Math.Sqrt(InductanceHenry * CapacitanceFarad));
+    public double UndampedHz => Reactance.ResonanceFrequencyHz(InductanceHenry, CapacitanceFarad);
 
     /// <summary>
     /// The frequency at which the impedance is real.

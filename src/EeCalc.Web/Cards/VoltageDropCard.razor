@@ -7,98 +7,56 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        System
-        <select @bind="system" @bind:after="Calculate">
-            <option value="@SupplySystem.DirectCurrent">DC</option>
-            <option value="@SupplySystem.SinglePhase">Single-phase</option>
-            <option value="@SupplySystem.ThreePhase">Three-phase</option>
-        </select>
-    </label>
-    <label>
-        <SubscriptText Text="Nominal voltage U_n (V)" />
-        <input inputmode="decimal" list="mains-voltages" @bind="nominalText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Power factor cos φ
-        <input inputmode="decimal" disabled="@(system == SupplySystem.DirectCurrent)" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="System" @bind-Value="system" LabelClass="wide" Changed="Calculate">
+        <option value="@SupplySystem.DirectCurrent">DC</option>
+        <option value="@SupplySystem.SinglePhase">Single-phase</option>
+        <option value="@SupplySystem.ThreePhase">Three-phase</option>
+    </ChoiceField>
+    <NumberField Label="Nominal voltage U_n (V)" @bind-Text="nominalText" List="mains-voltages" Changed="Calculate" />
+    <NumberField Label="Power factor cos φ" @bind-Text="powerFactorText" Disabled="@(system == SupplySystem.DirectCurrent)" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Load given as
-        <select @bind="ByPowerChoice" @bind:after="Calculate">
-            <option value="false">Current I</option>
-            <option value="true">Power P</option>
-        </select>
-    </label>
+    <ChoiceField Label="Load given as" @bind-Value="ByPowerChoice" Changed="Calculate">
+        <option value="false">Current I</option>
+        <option value="true">Power P</option>
+    </ChoiceField>
     @if (byPower)
     {
         <span class="value-unit">
-            <label>
-                Power P
-                <input inputmode="decimal" @bind="powerText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Power" @bind-Value="powerUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Power P" @bind-Text="powerText" Units="EeUnits.Power" @bind-Unit="powerUnit" Changed="Calculate" />
         </span>
     }
     else
     {
         <span class="value-unit">
-            <label>
-                Current I
-                <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Current I" @bind-Text="currentText" Units="EeUnits.Current" @bind-Unit="currentUnit" Changed="Calculate" />
         </span>
     }
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Length l (one way)
-            <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.CableLength" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Length l (one way)" @bind-Text="lengthText" Units="EeUnits.CableLength" @bind-Unit="lengthUnit" Changed="Calculate" />
     </span>
-    <label>
-        Cross-section A (mm²)
-        <input inputmode="decimal" list="cross-sections" @bind="crossSectionText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Cross-section A (mm²)" @bind-Text="crossSectionText" List="cross-sections" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Material
-        <select @bind="materialName" @bind:after="Calculate">
-            <option value="Copper">Copper</option>
-            <option value="Aluminium">Aluminium</option>
-        </select>
-    </label>
-    <label>
-        Resistivity ρ
-        <select @bind="AnnexGChoice" @bind:after="Calculate">
-            <option value="false">At θ</option>
-            <option value="true">Annex G (1.25·ρ₂₀)</option>
-        </select>
-    </label>
-    <label>
-        Conductor temperature θ (°C)
-        <input inputmode="decimal" disabled="@annexG" @bind="temperatureText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="Material" @bind-Value="materialName" Changed="Calculate">
+        <option value="Copper">Copper</option>
+        <option value="Aluminium">Aluminium</option>
+    </ChoiceField>
+    <ChoiceField Label="Resistivity ρ" @bind-Value="AnnexGChoice" Changed="Calculate">
+        <option value="false">At θ</option>
+        <option value="true">Annex G (1.25·ρ₂₀)</option>
+    </ChoiceField>
+    <NumberField Label="Conductor temperature θ (°C)" @bind-Text="temperatureText" Disabled="@annexG" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Reactance per length λ (mΩ/m)
-        <input inputmode="decimal" disabled="@(system == SupplySystem.DirectCurrent)" @bind="reactanceText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Drop limit Δu (%)
-        <input inputmode="decimal" list="drop-limits" @bind="limitText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Reactance per length λ (mΩ/m)" @bind-Text="reactanceText" Disabled="@(system == SupplySystem.DirectCurrent)" Changed="Calculate" />
+    <NumberField Label="Drop limit Δu (%)" @bind-Text="limitText" List="drop-limits" Changed="Calculate" />
 </div>
 
 @* The recommended limits of IEC 60364-5-52, Annex G: lighting and other uses, behind a public or a private supply. *@
@@ -116,18 +74,13 @@
     }
 </datalist>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Drop" Rows="dropRows" />
-            <ResultGroup Title="@($"For {NumberFormatting.FormatInput(limitPercent)} %")" Rows="limitRows" />
-        </div>
-        <p class="formula">@Formula</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Drop" Rows="dropRows" />
+        <ResultGroup Title="@($"For {NumberFormatting.FormatInput(limitPercent)} %")" Rows="limitRows" />
     </div>
-}
+    <p class="formula">@Formula</p>
+</CardResults>
 
 @code {
     private SupplySystem system = SupplySystem.ThreePhase;
@@ -182,9 +135,9 @@
 
         if (!InputReader.TryReadPositive(nominalText, "nominal voltage", out double nominalVolt, out errorMessage)
             || (system != SupplySystem.DirectCurrent && !InputReader.TryReadPowerFactor(powerFactorText, "power factor cos φ", out powerFactor, out errorMessage))
-            || (byPower && !InputReader.TryReadPositive(powerText, powerUnit, UnitOption.Power, "power", out load, out errorMessage))
-            || (!byPower && !InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "current", out load, out errorMessage))
-            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.CableLength, "length", out double lengthMeter, out errorMessage)
+            || (byPower && !InputReader.TryReadPositive(powerText, powerUnit, EeUnits.Power, "power", out load, out errorMessage))
+            || (!byPower && !InputReader.TryReadPositive(currentText, currentUnit, EeUnits.Current, "current", out load, out errorMessage))
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, EeUnits.CableLength, "length", out double lengthMeter, out errorMessage)
             || !InputReader.TryReadPositive(crossSectionText, "cross-section", out double crossSection, out errorMessage)
             || (!annexG && !InputReader.TryReadNumber(temperatureText, "conductor temperature", out temperatureCelsius, out errorMessage))
             || !InputReader.TryReadPercent(limitText, "voltage drop limit", out limitPercent, out errorMessage))
@@ -299,11 +252,11 @@
         powerFactorText = values.Get("powerFactor", powerFactorText);
         byPower = values.GetBool("byPower", byPower);
         currentText = values.Get("current", currentText);
-        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, EeUnits.Current);
         powerText = values.Get("power", powerText);
-        powerUnit = values.GetUnit("powerUnit", powerUnit, UnitOption.Power);
+        powerUnit = values.GetUnit("powerUnit", powerUnit, EeUnits.Power);
         lengthText = values.Get("length", lengthText);
-        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.CableLength);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, EeUnits.CableLength);
         crossSectionText = values.Get("crossSection", crossSectionText);
         materialName = values.GetOneOf("material", materialName, ["Copper", "Aluminium"]);
         annexG = values.GetBool("annexGResistivity", annexG);

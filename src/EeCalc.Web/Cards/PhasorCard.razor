@@ -10,32 +10,24 @@
 <ComplexInput Name="Second number" Symbol="z₂" Entry="second" OnChange="Calculate" />
 
 <div class="input-row">
-    <label>
-        Operation
-        <select @bind="operation" @bind:after="Calculate">
-            <option value="@Operation.Add">z₁ + z₂</option>
-            <option value="@Operation.Subtract">z₁ − z₂</option>
-            <option value="@Operation.Multiply">z₁ · z₂</option>
-            <option value="@Operation.Divide">z₁ / z₂</option>
-            <option value="@Operation.Parallel">z₁ ∥ z₂</option>
-        </select>
-    </label>
+    <ChoiceField Label="Operation" @bind-Value="operation" Changed="Calculate">
+        <option value="@Operation.Add">z₁ + z₂</option>
+        <option value="@Operation.Subtract">z₁ − z₂</option>
+        <option value="@Operation.Multiply">z₁ · z₂</option>
+        <option value="@Operation.Divide">z₁ / z₂</option>
+        <option value="@Operation.Parallel">z₁ ∥ z₂</option>
+    </ChoiceField>
 </div>
 
-<CardMessage Error="@errorMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Result z" Rows="resultRows" />
-            <ResultGroup Title="Inputs" Rows="inputRows" />
-        </div>
-        <p class="formula">a + jb = |z|·(cos φ + j·sin φ), |z| = √(a² + b²), φ = atan2(b, a)</p>
-
-        <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="The two numbers and the result in the complex plane." />
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Result z" Rows="resultRows" />
+        <ResultGroup Title="Inputs" Rows="inputRows" />
     </div>
-}
+    <p class="formula">a + jb = |z|·(cos φ + j·sin φ), |z| = √(a² + b²), φ = atan2(b, a)</p>
+
+    <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="The two numbers and the result in the complex plane." />
+</CardResults>
 
 @code {
     private enum Operation

@@ -11,31 +11,22 @@
 <ConventionNote Addition="U_L1N lies at 0°, and the sequence is L1, L2, L3." />
 
 <div class="input-row">
-    <label>
-        Line-to-line voltage U (V)
-        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label class="wide">
-        Connection
-        <select @bind="connection" @bind:after="Calculate">
-            <option value="@UnbalancedConnection.StarWithNeutral">Star with neutral</option>
-            <option value="@UnbalancedConnection.StarWithoutNeutral">Star without neutral</option>
-            <option value="@UnbalancedConnection.Delta">Delta</option>
-        </select>
-    </label>
+    <NumberField Label="Line-to-line voltage U (V)" @bind-Text="voltText" List="mains-voltages" Changed="Calculate" />
+    <ChoiceField Label="Connection" @bind-Value="connection" LabelClass="wide" Changed="Calculate">
+        <option value="@UnbalancedConnection.StarWithNeutral">Star with neutral</option>
+        <option value="@UnbalancedConnection.StarWithoutNeutral">Star without neutral</option>
+        <option value="@UnbalancedConnection.Delta">Delta</option>
+    </ChoiceField>
 </div>
 
 <div class="input-row">
-    <label class="wide">
-        Load given as
-        <select @bind="loadInput" @bind:after="Calculate">
-            <option value="@LoadInput.Impedance">Impedance Z</option>
-            <option value="@LoadInput.Power">Power P and cos φ</option>
-        </select>
-    </label>
+    <ChoiceField Label="Load given as" @bind-Value="loadInput" LabelClass="wide" Changed="Calculate">
+        <option value="@LoadInput.Impedance">Impedance Z</option>
+        <option value="@LoadInput.Power">Power P and cos φ</option>
+    </ChoiceField>
     @if (loadInput == LoadInput.Power)
     {
-        <UnitSelect Units="UnitOption.MachinePower" Label="Power unit" @bind-Value="powerUnit" @bind-Value:after="Calculate" />
+        <UnitSelect Units="EeUnits.MachinePower" Label="Power unit" @bind-Value="powerUnit" @bind-Value:after="Calculate" />
     }
 </div>
 
@@ -81,46 +72,41 @@ else
     <ComplexInput Name="Neutral impedance" Symbol="Z_N" Unit="Ω" Optional="true" Entry="neutralImpedance" OnChange="Calculate" />
 }
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Voltages across Z" Rows="voltRows" />
-            <ResultGroup Title="Line currents" Rows="currentRows" />
-            <ResultGroup Title="Power" Rows="powerRows" />
-            @if (derivedRows.Count > 0)
-            {
-                <ResultGroup Title="Impedances from P" Rows="derivedRows" />
-            }
-        </div>
-        @if (connection == UnbalancedConnection.StarWithNeutral && hasNeutralImpedance)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Voltages across Z" Rows="voltRows" />
+        <ResultGroup Title="Line currents" Rows="currentRows" />
+        <ResultGroup Title="Power" Rows="powerRows" />
+        @if (derivedRows.Count > 0)
         {
-            <p class="formula">
-                U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃ + Y<sub>N</sub>),
-                I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>, I<sub>N</sub> = U<sub>N'N</sub>·Y<sub>N</sub>
-            </p>
+            <ResultGroup Title="Impedances from P" Rows="derivedRows" />
         }
-        else if (connection == UnbalancedConnection.StarWithNeutral)
-        {
-            <p class="formula">I<sub>k</sub> = U<sub>kN</sub> / Z<sub>k</sub>, I<sub>N</sub> = I₁ + I₂ + I₃</p>
-        }
-        else if (connection == UnbalancedConnection.StarWithoutNeutral)
-        {
-            <p class="formula">
-                U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃),
-                I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>
-            </p>
-        }
-        else
-        {
-            <p class="formula">I₁₂ = U₁₂ / Z₁₂, I₁ = I₁₂ − I₃₁, I₂ = I₂₃ − I₁₂, I₃ = I₃₁ − I₂₃</p>
-        }
-
-        <PhasorDiagram Arrows="arrows" Dots="dots" LegendEntries="Legend" Description="Phasors of the voltages across the impedances and the line currents." />
     </div>
-}
+    @if (connection == UnbalancedConnection.StarWithNeutral && hasNeutralImpedance)
+    {
+        <p class="formula">
+            U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃ + Y<sub>N</sub>),
+            I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>, I<sub>N</sub> = U<sub>N'N</sub>·Y<sub>N</sub>
+        </p>
+    }
+    else if (connection == UnbalancedConnection.StarWithNeutral)
+    {
+        <p class="formula">I<sub>k</sub> = U<sub>kN</sub> / Z<sub>k</sub>, I<sub>N</sub> = I₁ + I₂ + I₃</p>
+    }
+    else if (connection == UnbalancedConnection.StarWithoutNeutral)
+    {
+        <p class="formula">
+            U<sub>N'N</sub> = (U<sub>1N</sub>·Y₁ + U<sub>2N</sub>·Y₂ + U<sub>3N</sub>·Y₃) / (Y₁ + Y₂ + Y₃),
+            I<sub>k</sub> = (U<sub>kN</sub> − U<sub>N'N</sub>)·Y<sub>k</sub>
+        </p>
+    }
+    else
+    {
+        <p class="formula">I₁₂ = U₁₂ / Z₁₂, I₁ = I₁₂ − I₃₁, I₂ = I₂₃ − I₁₂, I₃ = I₃₁ − I₂₃</p>
+    }
+
+    <PhasorDiagram Arrows="arrows" Dots="dots" LegendEntries="Legend" Description="Phasors of the voltages across the impedances and the line currents." />
+</CardResults>
 
 @code {
     private static readonly IReadOnlyList<(string, CurveStyle)> Legend =
@@ -396,7 +382,7 @@ else
                 continue;
             }
 
-            if (!InputReader.TryReadPositive(powerTexts[index], powerUnit, UnitOption.MachinePower, $"power of {name}", out double power, out errorMessage, "Leave it empty for an open phase."))
+            if (!InputReader.TryReadPositive(powerTexts[index], powerUnit, EeUnits.MachinePower, $"power of {name}", out double power, out errorMessage, "Leave it empty for an open phase."))
             {
                 return false;
             }
@@ -511,7 +497,7 @@ else
         voltText = values.Get("lineVoltage", voltText);
         connection = values.GetEnum("connection", connection);
         loadInput = values.GetEnum("loadGivenAs", loadInput);
-        powerUnit = values.GetUnit("powerUnit", powerUnit, UnitOption.MachinePower);
+        powerUnit = values.GetUnit("powerUnit", powerUnit, EeUnits.MachinePower);
         neutralImpedance.Load(values, "neutralImpedance");
 
         for (int index = 0; index < 3; index++)

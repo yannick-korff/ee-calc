@@ -1,8 +1,7 @@
 using System.Globalization;
 using Bunit;
-using EeCalc.Web.Components;
+using CalcKit.Testing;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace EeCalc.Web.Tests;
 
@@ -11,18 +10,12 @@ namespace EeCalc.Web.Tests;
 /// result table. The expected values are worked by hand from the textbook formula named in each comment, not taken
 /// from the code. So a wrong wiring between the inputs, the core and the table shows up.
 /// </summary>
-public class CardValueTests : BunitContext
+public class CardValueTests : CardTestContext<TestedCalculator>
 {
     /// <summary>
     /// The table shows six significant digits. So a relative tolerance of 5e-4 still finds every real error.
     /// </summary>
     private const double Tolerance = 5e-4;
-
-    public CardValueTests()
-    {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-        Services.AddSingleton<CardNavigator>();
-    }
 
     [Theory]
     // R = U/I = 12 V / 0.5 A, P = U·I.
@@ -1660,41 +1653,4 @@ public class CardValueTests : BunitContext
 
         Assert.Equal("no AC part", FindRow(card, "Average-responding error").Value);
     }
-
-    private IRenderedComponent<DynamicComponent> RenderCard(string cardId)
-    {
-        CardEntry entry = CardCatalog.All.Single(card => card.Id == cardId);
-        return Render<DynamicComponent>(parameters => parameters.Add(component => component.Type, entry.ComponentType));
-    }
-
-    /// <summary>
-    /// The card calls StateHasChanged, so the inputs are set on the dispatcher of the renderer, like in the app.
-    /// </summary>
-    private static void LoadInputs(IRenderedComponent<DynamicComponent> card, string inputs)
-    {
-        card.InvokeAsync(() => ((IShareableCard)card.Instance.Instance!).LoadInputs(ShareValues.Parse(inputs))).GetAwaiter().GetResult();
-    }
-
-    /// <summary>
-    /// Finds a row by its label as the code writes it, for example "I_k".
-    /// </summary>
-    /// <remarks>
-    /// The table lowers the index in a sub element, so the text of the cell is "Ik" without the "_".
-    /// The helper compares in that form. A test that reads TextContent itself must leave out the "_" too.
-    /// </remarks>
-    private static (string Value, string Unit) FindRow(IRenderedComponent<DynamicComponent> card, string label)
-    {
-        string shownLabel = ShownText(label);
-        var row = card.FindAll(".result-group tr")
-            .FirstOrDefault(row => row.QuerySelector(".label")?.TextContent.Trim() == shownLabel);
-
-        Assert.True(row is not null, $"No result row \"{label}\". Message: {card.FindAll(".message").FirstOrDefault()?.TextContent}");
-
-        return (row.QuerySelector(".value")!.TextContent.Trim(), row.QuerySelector(".unit")!.TextContent.Trim());
-    }
-
-    /// <summary>
-    /// The text of a label on the page: "I_k" becomes "Ik", because the index is in its own sub element.
-    /// </summary>
-    private static string ShownText(string label) => string.Concat(Subscript.Split(label).Select(part => part.Text));
 }

@@ -10,109 +10,68 @@
 <ConventionNote />
 
 <div class="input-row">
-    <label class="wide">
-        System
-        <select @bind="system" @bind:after="Calculate">
-            <option value="@PhaseSystem.SinglePhase">Single-phase</option>
-            <option value="@PhaseSystem.ThreePhase">Three-phase</option>
-        </select>
-    </label>
-    <label>
-        @(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U (V)" : "Voltage U (V)")
-        <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Frequency f (Hz)
-        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="System" @bind-Value="system" LabelClass="wide" Changed="Calculate">
+        <option value="@PhaseSystem.SinglePhase">Single-phase</option>
+        <option value="@PhaseSystem.ThreePhase">Three-phase</option>
+    </ChoiceField>
+    <NumberField Label="@(system == PhaseSystem.ThreePhase ? "Line-to-line voltage U (V)" : "Voltage U (V)")" @bind-Text="voltText" List="mains-voltages" Changed="Calculate" />
+    <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label class="wide">
-        Given
-        <select @bind="given" @bind:after="Calculate">
-            <option value="@GivenPower.Active">P and cos φ</option>
-            <option value="@GivenPower.Apparent">S and cos φ</option>
-            <option value="@GivenPower.Current">I and cos φ</option>
-        </select>
-    </label>
+    <ChoiceField Label="Given" @bind-Value="given" LabelClass="wide" Changed="Calculate">
+        <option value="@GivenPower.Active">P and cos φ</option>
+        <option value="@GivenPower.Apparent">S and cos φ</option>
+        <option value="@GivenPower.Current">I and cos φ</option>
+    </ChoiceField>
     @if (given == GivenPower.Active)
     {
         <span class="value-unit">
-            <label>
-                Active power P
-                <input inputmode="decimal" @bind="activeText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.MachinePower" @bind-Value="activeUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Active power P" @bind-Text="activeText" Units="EeUnits.MachinePower" @bind-Unit="activeUnit" Changed="Calculate" />
         </span>
     }
     else if (given == GivenPower.Apparent)
     {
         <span class="value-unit">
-            <label>
-                Apparent power S
-                <input inputmode="decimal" @bind="apparentText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.ApparentPower" @bind-Value="apparentUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Apparent power S" @bind-Text="apparentText" Units="EeUnits.ApparentPower" @bind-Unit="apparentUnit" Changed="Calculate" />
         </span>
     }
     else
     {
         <span class="value-unit">
-            <label>
-                Current I
-                <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Current I" @bind-Text="currentText" Units="EeUnits.Current" @bind-Unit="currentUnit" Changed="Calculate" />
         </span>
     }
 </div>
 
 <div class="input-row">
-    <label>
-        Power factor cos φ
-        <input inputmode="decimal" @bind="powerFactorText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Load type
-        <select @bind="reactivity" @bind:after="Calculate">
-            <option value="@Reactivity.Inductive">Inductive</option>
-            <option value="@Reactivity.Capacitive">Capacitive</option>
-        </select>
-    </label>
-    <label>
-        Target cos φ (optional)
-        <input inputmode="decimal" @bind="targetText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Power factor cos φ" @bind-Text="powerFactorText" Changed="Calculate" />
+    <ChoiceField Label="Load type" @bind-Value="reactivity" Changed="Calculate">
+        <option value="@Reactivity.Inductive">Inductive</option>
+        <option value="@Reactivity.Capacitive">Capacitive</option>
+    </ChoiceField>
+    <NumberField Label="Target cos φ (optional)" @bind-Text="targetText" Changed="Calculate" />
     @if (system == PhaseSystem.ThreePhase)
     {
-        <label>
-            Capacitor bank
-            <select @bind="connection" @bind:after="Calculate">
-                <option value="@ThreePhaseConnection.Delta">Delta</option>
-                <option value="@ThreePhaseConnection.Star">Star</option>
-            </select>
-        </label>
+        <ChoiceField Label="Capacitor bank" @bind-Value="connection" Changed="Calculate">
+            <option value="@ThreePhaseConnection.Delta">Delta</option>
+            <option value="@ThreePhaseConnection.Star">Star</option>
+        </ChoiceField>
     }
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Load" Rows="loadRows" />
-            @if (compensationRows.Count > 0)
-            {
-                <ResultGroup Title="Compensation" Rows="compensationRows" />
-            }
-        </div>
-        <p class="formula">S = @(system == PhaseSystem.ThreePhase ? "√3·" : "")U·I, P = S·cos φ, Q = S·sin φ, Q<sub>C</sub> = P·(tan φ₁ − tan φ₂), C = Q<sub>C</sub> / (@(system == PhaseSystem.ThreePhase ? "3·" : "")ω·U<sub>C</sub>²)</p>
-
-        <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="Power triangle with P, Q and S, before and after the compensation." />
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Load" Rows="loadRows" />
+        @if (compensationRows.Count > 0)
+        {
+            <ResultGroup Title="Compensation" Rows="compensationRows" />
+        }
     </div>
-}
+    <p class="formula">S = @(system == PhaseSystem.ThreePhase ? "√3·" : "")U·I, P = S·cos φ, Q = S·sin φ, Q<sub>C</sub> = P·(tan φ₁ − tan φ₂), C = Q<sub>C</sub> / (@(system == PhaseSystem.ThreePhase ? "3·" : "")ω·U<sub>C</sub>²)</p>
+
+    <PhasorDiagram Arrows="arrows" LegendEntries="legend" Description="Power triangle with P, Q and S, before and after the compensation." />
+</CardResults>
 
 @code {
     private enum GivenPower
@@ -212,15 +171,15 @@
     {
         if (given == GivenPower.Active)
         {
-            return InputReader.TryReadPositive(activeText, activeUnit, UnitOption.MachinePower, "active power P", out value, out errorMessage);
+            return InputReader.TryReadPositive(activeText, activeUnit, EeUnits.MachinePower, "active power P", out value, out errorMessage);
         }
 
         if (given == GivenPower.Apparent)
         {
-            return InputReader.TryReadPositive(apparentText, apparentUnit, UnitOption.ApparentPower, "apparent power S", out value, out errorMessage);
+            return InputReader.TryReadPositive(apparentText, apparentUnit, EeUnits.ApparentPower, "apparent power S", out value, out errorMessage);
         }
 
-        return InputReader.TryReadPositive(currentText, currentUnit, UnitOption.Current, "current I", out value, out errorMessage);
+        return InputReader.TryReadPositive(currentText, currentUnit, EeUnits.Current, "current I", out value, out errorMessage);
     }
 
     private void Compensate(PowerTriangle load, double volt, double frequency, double currentBefore)
@@ -295,11 +254,11 @@
         frequencyText = values.Get("frequency", frequencyText);
         given = values.GetEnum("given", given);
         activeText = values.Get("activePower", activeText);
-        activeUnit = values.GetUnit("activePowerUnit", activeUnit, UnitOption.MachinePower);
+        activeUnit = values.GetUnit("activePowerUnit", activeUnit, EeUnits.MachinePower);
         apparentText = values.Get("apparentPower", apparentText);
-        apparentUnit = values.GetUnit("apparentPowerUnit", apparentUnit, UnitOption.ApparentPower);
+        apparentUnit = values.GetUnit("apparentPowerUnit", apparentUnit, EeUnits.ApparentPower);
         currentText = values.Get("current", currentText);
-        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, EeUnits.Current);
         powerFactorText = values.Get("powerFactor", powerFactorText);
         reactivity = values.GetEnum("loadType", reactivity);
         targetText = values.Get("targetPowerFactor", targetText);

@@ -7,26 +7,19 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Case
-        <select @bind="inductionCase" @bind:after="Calculate">
-            <option value="@InductionCase.Transformer">Winding in AC flux (4.44)</option>
-            <option value="@InductionCase.TransformerTurns">Turns for a voltage (4.44)</option>
-            <option value="@InductionCase.MovingConductor">Moving conductor</option>
-            <option value="@InductionCase.RotatingCoil">Rotating coil</option>
-            <option value="@InductionCase.FluxChange">Linear flux change</option>
-            <option value="@InductionCase.Force">Force on a conductor</option>
-        </select>
-    </label>
+    <ChoiceField Label="Case" @bind-Value="inductionCase" LabelClass="wide" Changed="Calculate">
+        <option value="@InductionCase.Transformer">Winding in AC flux (4.44)</option>
+        <option value="@InductionCase.TransformerTurns">Turns for a voltage (4.44)</option>
+        <option value="@InductionCase.MovingConductor">Moving conductor</option>
+        <option value="@InductionCase.RotatingCoil">Rotating coil</option>
+        <option value="@InductionCase.FluxChange">Linear flux change</option>
+        <option value="@InductionCase.Force">Force on a conductor</option>
+    </ChoiceField>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            @FluxDensityLabel
-            <input inputmode="decimal" @bind="fluxDensityText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.FluxDensity" @bind-Value="fluxDensityUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="@FluxDensityLabel" @bind-Text="fluxDensityText" Units="EeUnits.FluxDensity" @bind-Unit="fluxDensityUnit" Changed="Calculate" />
     </span>
 
     @switch (inductionCase)
@@ -36,20 +29,12 @@
         case InductionCase.RotatingCoil:
         case InductionCase.FluxChange:
             <span class="value-unit">
-                <label>
-                    Area A
-                    <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Area" @bind-Value="areaUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Area A" @bind-Text="areaText" Units="EeUnits.Area" @bind-Unit="areaUnit" Changed="Calculate" />
             </span>
             break;
         default:
             <span class="value-unit">
-                <label>
-                    Length l
-                    <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Length l" @bind-Text="lengthText" Units="EeUnits.Length" @bind-Unit="lengthUnit" Changed="Calculate" />
             </span>
             break;
     }
@@ -64,43 +49,24 @@
                 Turns N
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
-            <label>
-                Frequency f (Hz)
-                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
             break;
         case InductionCase.TransformerTurns:
             <span class="value-unit">
-                <label>
-                    Voltage U (RMS)
-                    <input inputmode="decimal" list="mains-voltages" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.MainsVoltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Voltage U (RMS)" @bind-Text="voltText" List="mains-voltages" Units="EeUnits.MainsVoltage" @bind-Unit="voltUnit" Changed="Calculate" />
             </span>
-            <label>
-                Frequency f (Hz)
-                <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
             break;
         case InductionCase.MovingConductor:
-            <label>
-                Speed v (m/s)
-                <input inputmode="decimal" @bind="speedText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <label>
-                Angle α (°, optional)
-                <input inputmode="decimal" @bind="angleText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Speed v (m/s)" @bind-Text="speedText" Changed="Calculate" />
+            <NumberField Label="Angle α (°, optional)" @bind-Text="angleText" Changed="Calculate" />
             break;
         case InductionCase.RotatingCoil:
             <label>
                 Turns N
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
-            <label>
-                Speed n (1/min)
-                <input inputmode="decimal" @bind="rotationText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Speed n (1/min)" @bind-Text="rotationText" Changed="Calculate" />
             break;
         case InductionCase.FluxChange:
             <label>
@@ -108,40 +74,24 @@
                 <input inputmode="numeric" @bind="turnsText" @bind:event="oninput" @bind:after="Calculate" />
             </label>
             <span class="value-unit">
-                <label>
-                    Duration Δt
-                    <input inputmode="decimal" @bind="durationText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Time" @bind-Value="durationUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Duration Δt" @bind-Text="durationText" Units="EeUnits.Time" @bind-Unit="durationUnit" Changed="Calculate" />
             </span>
             break;
         default:
             <span class="value-unit">
-                <label>
-                    Current I
-                    <input inputmode="decimal" @bind="currentText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Current" @bind-Value="currentUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Current I" @bind-Text="currentText" Units="EeUnits.Current" @bind-Unit="currentUnit" Changed="Calculate" />
             </span>
-            <label>
-                Angle α (°, optional)
-                <input inputmode="decimal" @bind="angleText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Angle α (°, optional)" @bind-Text="angleText" Changed="Calculate" />
             break;
     }
 </div>
 
-<CardMessage Error="@errorMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Result" Rows="rows" />
-        </div>
-        <p class="formula">@Formula</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Result" Rows="rows" />
     </div>
-}
+    <p class="formula">@Formula</p>
+</CardResults>
 
 @code {
     private enum InductionCase
@@ -203,8 +153,8 @@
         double fluxDensity;
 
         bool fluxDensityIsValid = needsPositiveB
-            ? InputReader.TryReadPositive(fluxDensityText, fluxDensityUnit, UnitOption.FluxDensity, "flux density", out fluxDensity, out errorMessage)
-            : InputReader.TryReadNumber(fluxDensityText, fluxDensityUnit, UnitOption.FluxDensity, "flux density", out fluxDensity, out errorMessage);
+            ? InputReader.TryReadPositive(fluxDensityText, fluxDensityUnit, EeUnits.FluxDensity, "flux density", out fluxDensity, out errorMessage)
+            : InputReader.TryReadNumber(fluxDensityText, fluxDensityUnit, EeUnits.FluxDensity, "flux density", out fluxDensity, out errorMessage);
 
         if (!fluxDensityIsValid)
         {
@@ -233,7 +183,7 @@
             case InductionCase.TransformerTurns:
             {
                 if (!TryReadArea(out double area)
-                    || !InputReader.TryReadPositive(voltText, voltUnit, UnitOption.MainsVoltage, "voltage", out double volt, out errorMessage)
+                    || !InputReader.TryReadPositive(voltText, voltUnit, EeUnits.MainsVoltage, "voltage", out double volt, out errorMessage)
                     || !InputReader.TryReadPositive(frequencyText, "frequency", out double frequency, out errorMessage))
                 {
                     return;
@@ -283,7 +233,7 @@
             {
                 if (!TryReadArea(out double area)
                     || !InputReader.TryReadCount(turnsText, "number of turns", 1, 1_000_000, out int turns, out errorMessage)
-                    || !InputReader.TryReadPositive(durationText, durationUnit, UnitOption.Time, "duration", out double duration, out errorMessage))
+                    || !InputReader.TryReadPositive(durationText, durationUnit, EeUnits.Time, "duration", out double duration, out errorMessage))
                 {
                     return;
                 }
@@ -296,7 +246,7 @@
             default:
             {
                 if (!TryReadLength(out double length)
-                    || !InputReader.TryReadNumber(currentText, currentUnit, UnitOption.Current, "current", out double current, out errorMessage)
+                    || !InputReader.TryReadNumber(currentText, currentUnit, EeUnits.Current, "current", out double current, out errorMessage)
                     || !TryReadAngle(out double angle))
                 {
                     return;
@@ -310,12 +260,12 @@
 
     private bool TryReadArea(out double area)
     {
-        return InputReader.TryReadPositive(areaText, areaUnit, UnitOption.Area, "area", out area, out errorMessage);
+        return InputReader.TryReadPositive(areaText, areaUnit, EeUnits.Area, "area", out area, out errorMessage);
     }
 
     private bool TryReadLength(out double length)
     {
-        return InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.Length, "length", out length, out errorMessage);
+        return InputReader.TryReadPositive(lengthText, lengthUnit, EeUnits.Length, "length", out length, out errorMessage);
     }
 
     /// <summary>
@@ -370,21 +320,21 @@
     {
         inductionCase = values.GetEnum("case", inductionCase);
         fluxDensityText = values.Get("fluxDensity", fluxDensityText);
-        fluxDensityUnit = values.GetUnit("fluxDensityUnit", fluxDensityUnit, UnitOption.FluxDensity);
+        fluxDensityUnit = values.GetUnit("fluxDensityUnit", fluxDensityUnit, EeUnits.FluxDensity);
         areaText = values.Get("area", areaText);
-        areaUnit = values.GetUnit("areaUnit", areaUnit, UnitOption.Area);
+        areaUnit = values.GetUnit("areaUnit", areaUnit, EeUnits.Area);
         lengthText = values.Get("length", lengthText);
-        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.Length);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, EeUnits.Length);
         turnsText = values.Get("turns", turnsText);
         frequencyText = values.Get("frequency", frequencyText);
         voltText = values.Get("voltage", voltText);
-        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.MainsVoltage);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, EeUnits.MainsVoltage);
         speedText = values.Get("conductorSpeed", speedText);
         rotationText = values.Get("rotationalSpeed", rotationText);
         durationText = values.Get("duration", durationText);
-        durationUnit = values.GetUnit("durationUnit", durationUnit, UnitOption.Time);
+        durationUnit = values.GetUnit("durationUnit", durationUnit, EeUnits.Time);
         currentText = values.Get("current", currentText);
-        currentUnit = values.GetUnit("currentUnit", currentUnit, UnitOption.Current);
+        currentUnit = values.GetUnit("currentUnit", currentUnit, EeUnits.Current);
         angleText = values.Get("angle", angleText);
     }
 }

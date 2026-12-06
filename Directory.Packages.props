@@ -1,0 +1,9 @@
+<Project>
+
+  <!--
+    The package versions come from calc-kit, so all calculators use the same ones. CalcKitRoot is set in
+    Directory.Build.props, which MSBuild reads before this file.
+  -->
+  <Import Project="$(CalcKitRoot)Directory.Packages.props" />
+
+</Project>

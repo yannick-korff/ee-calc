@@ -7,20 +7,10 @@
 </p>
 
 <div class="input-row">
-    <label>
-        <SubscriptText Text="Supply voltage U_s (V)" />
-        <input inputmode="decimal" @bind="supplyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Forward voltage U_F (V)" />
-        <input inputmode="decimal" list="forward-voltages" @bind="forwardVoltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Supply voltage U_s (V)" @bind-Text="supplyText" Changed="Calculate" />
+    <NumberField Label="Forward voltage U_F (V)" @bind-Text="forwardVoltText" List="forward-voltages" Changed="Calculate" />
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Forward current I_F" />
-            <input inputmode="decimal" @bind="forwardCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.SmallCurrent" @bind-Value="forwardCurrentUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Forward current I_F" @bind-Text="forwardCurrentText" Units="EeUnits.SmallCurrent" @bind-Unit="forwardCurrentUnit" Changed="Calculate" />
     </span>
 </div>
 
@@ -45,21 +35,16 @@
     <option value="3.2"></option>
 </datalist>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Resistor" Rows="resistorRows" />
-            <ResultGroup Title="String" Rows="stringRows" />
-        </div>
-        <p class="formula">
-            R = (U<sub>s</sub> − n·U<sub>F</sub>) / I<sub>F</sub>, I = (U<sub>s</sub> − n·U<sub>F</sub>) / R<sub>std</sub>,
-            P<sub>R</sub> = I²·R<sub>std</sub>, η = n·U<sub>F</sub> / U<sub>s</sub>
-        </p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Resistor" Rows="resistorRows" />
+        <ResultGroup Title="String" Rows="stringRows" />
     </div>
-}
+    <p class="formula">
+        R = (U<sub>s</sub> − n·U<sub>F</sub>) / I<sub>F</sub>, I = (U<sub>s</sub> − n·U<sub>F</sub>) / R<sub>std</sub>,
+        P<sub>R</sub> = I²·R<sub>std</sub>, η = n·U<sub>F</sub> / U<sub>s</sub>
+    </p>
+</CardResults>
 
 @code {
     private static readonly double[] ResistorRatingsWatt = [0.125, 0.25, 0.5, 1, 2, 3, 5, 10];
@@ -85,7 +70,7 @@
     {
         if (!InputReader.TryReadPositive(supplyText, "supply voltage", out double supplyVolt, out errorMessage)
             || !InputReader.TryReadPositive(forwardVoltText, "forward voltage", out double forwardVolt, out errorMessage)
-            || !InputReader.TryReadPositive(forwardCurrentText, forwardCurrentUnit, UnitOption.SmallCurrent, "forward current", out double forwardAmpere, out errorMessage)
+            || !InputReader.TryReadPositive(forwardCurrentText, forwardCurrentUnit, EeUnits.SmallCurrent, "forward current", out double forwardAmpere, out errorMessage)
             || !TryReadWholeNumber(countText, "number of LEDs per string", 100, out int count, out errorMessage)
             || !TryReadWholeNumber(stringsText, "number of strings", 1000, out int strings, out errorMessage))
         {
@@ -181,7 +166,7 @@
         supplyText = values.Get("supplyVoltage", supplyText);
         forwardVoltText = values.Get("forwardVoltage", forwardVoltText);
         forwardCurrentText = values.Get("forwardCurrent", forwardCurrentText);
-        forwardCurrentUnit = values.GetUnit("forwardCurrentUnit", forwardCurrentUnit, UnitOption.SmallCurrent);
+        forwardCurrentUnit = values.GetUnit("forwardCurrentUnit", forwardCurrentUnit, EeUnits.SmallCurrent);
         countText = values.Get("ledsPerString", countText);
         stringsText = values.Get("strings", stringsText);
         series = values.GetEnum("series", series);

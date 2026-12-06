@@ -8,48 +8,29 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Known
-        <select @bind="mode" @bind:after="Calculate">
-            <option value="@SourceMode.VoltageAndResistance">Open-circuit voltage and internal resistance</option>
-            <option value="@SourceMode.VoltageAndCurrent">Open-circuit voltage and short-circuit current</option>
-            <option value="@SourceMode.TwoLoads">Two load points</option>
-        </select>
-    </label>
+    <ChoiceField Label="Known" @bind-Value="mode" LabelClass="wide" Changed="Calculate">
+        <option value="@SourceMode.VoltageAndResistance">Open-circuit voltage and internal resistance</option>
+        <option value="@SourceMode.VoltageAndCurrent">Open-circuit voltage and short-circuit current</option>
+        <option value="@SourceMode.TwoLoads">Two load points</option>
+    </ChoiceField>
 </div>
 
 @if (mode == SourceMode.TwoLoads)
 {
     <div class="input-row">
         <span class="value-unit">
-            <label>
-                Voltage U₁
-                <input inputmode="decimal" @bind="firstVoltText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Voltage" @bind-Value="firstVoltUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Voltage U₁" @bind-Text="firstVoltText" Units="EeUnits.Voltage" @bind-Unit="firstVoltUnit" Changed="Calculate" />
         </span>
         <span class="value-unit">
-            <label>
-                Current I₁
-                <input inputmode="decimal" @bind="firstAmpereText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="firstAmpereUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Current I₁" @bind-Text="firstAmpereText" Units="EeUnits.Current" @bind-Unit="firstAmpereUnit" Changed="Calculate" />
         </span>
     </div>
     <div class="input-row">
         <span class="value-unit">
-            <label>
-                Voltage U₂
-                <input inputmode="decimal" @bind="secondVoltText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Voltage" @bind-Value="secondVoltUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Voltage U₂" @bind-Text="secondVoltText" Units="EeUnits.Voltage" @bind-Unit="secondVoltUnit" Changed="Calculate" />
         </span>
         <span class="value-unit">
-            <label>
-                Current I₂
-                <input inputmode="decimal" @bind="secondAmpereText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="secondAmpereUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Current I₂" @bind-Text="secondAmpereText" Units="EeUnits.Current" @bind-Unit="secondAmpereUnit" Changed="Calculate" />
         </span>
     </div>
 }
@@ -57,30 +38,18 @@ else
 {
     <div class="input-row">
         <span class="value-unit">
-            <label>
-                Open-circuit voltage U₀
-                <input inputmode="decimal" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Voltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Open-circuit voltage U₀" @bind-Text="voltText" Units="EeUnits.Voltage" @bind-Unit="voltUnit" Changed="Calculate" />
         </span>
         @if (mode == SourceMode.VoltageAndResistance)
         {
             <span class="value-unit">
-                <label>
-                    <SubscriptText Text="Internal resistance R_i" />
-                    <input inputmode="decimal" @bind="internalText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Resistance" @bind-Value="internalUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Internal resistance R_i" @bind-Text="internalText" Units="EeUnits.Resistance" @bind-Unit="internalUnit" Changed="Calculate" />
             </span>
         }
         else
         {
             <span class="value-unit">
-                <label>
-                    <SubscriptText Text="Short-circuit current I_k" />
-                    <input inputmode="decimal" @bind="shortCircuitText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Current" @bind-Value="shortCircuitUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Short-circuit current I_k" @bind-Text="shortCircuitText" Units="EeUnits.Current" @bind-Unit="shortCircuitUnit" Changed="Calculate" />
             </span>
         }
     </div>
@@ -88,36 +57,27 @@ else
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Load R_L" />
-            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Load R_L" @bind-Text="loadText" Units="EeUnits.Resistance" @bind-Unit="loadUnit" Changed="Calculate" />
     </span>
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Source" Rows="sourceRows" />
-            <ResultGroup Title="Load" Rows="loadRows" />
-        </div>
-        <p class="formula">
-            I = U₀ / (R<sub>i</sub> + R<sub>L</sub>), I<sub>k</sub> = U₀ / R<sub>i</sub>, P<sub>max</sub> = U₀² / (4·R<sub>i</sub>),
-            η = R<sub>L</sub> / (R<sub>i</sub> + R<sub>L</sub>)
-        </p>
-
-        @if (scale is not null)
-        {
-            <FrequencyPlot Scale="scale" ValueUnit="%" ValueGridLines="scale.LinearGridLines(20)" Curves="curves"
-                           Markers="markers" Dot="dot" DotLabel="R_L"
-                           Description="Power in the load relative to the maximum power and efficiency over the load resistance." />
-        }
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Source" Rows="sourceRows" />
+        <ResultGroup Title="Load" Rows="loadRows" />
     </div>
-}
+    <p class="formula">
+        I = U₀ / (R<sub>i</sub> + R<sub>L</sub>), I<sub>k</sub> = U₀ / R<sub>i</sub>, P<sub>max</sub> = U₀² / (4·R<sub>i</sub>),
+        η = R<sub>L</sub> / (R<sub>i</sub> + R<sub>L</sub>)
+    </p>
+
+    @if (scale is not null)
+    {
+        <FrequencyPlot Scale="scale" ValueUnit="%" ValueGridLines="scale.LinearGridLines(20)" Curves="curves"
+                       Markers="markers" Dot="dot" DotLabel="R_L"
+                       Description="Power in the load relative to the maximum power and efficiency over the load resistance." />
+    }
+</CardResults>
 
 @code {
     private enum SourceMode
@@ -169,7 +129,7 @@ else
         TheveninSource? source = ReadSource();
 
         if (source is null
-            || !InputReader.TryReadPositive(loadText, loadUnit, UnitOption.Resistance, "load resistance", out double loadOhm, out errorMessage))
+            || !InputReader.TryReadPositive(loadText, loadUnit, EeUnits.Resistance, "load resistance", out double loadOhm, out errorMessage))
         {
             return;
         }
@@ -214,10 +174,10 @@ else
     {
         if (mode == SourceMode.TwoLoads)
         {
-            if (!InputReader.TryReadNumber(firstVoltText, firstVoltUnit, UnitOption.Voltage, "voltage U₁", out double firstVolt, out errorMessage)
-                || !InputReader.TryReadNotNegative(firstAmpereText, firstAmpereUnit, UnitOption.Current, "current I₁", out double firstAmpere, out errorMessage)
-                || !InputReader.TryReadNumber(secondVoltText, secondVoltUnit, UnitOption.Voltage, "voltage U₂", out double secondVolt, out errorMessage)
-                || !InputReader.TryReadNotNegative(secondAmpereText, secondAmpereUnit, UnitOption.Current, "current I₂", out double secondAmpere, out errorMessage))
+            if (!InputReader.TryReadNumber(firstVoltText, firstVoltUnit, EeUnits.Voltage, "voltage U₁", out double firstVolt, out errorMessage)
+                || !InputReader.TryReadNotNegative(firstAmpereText, firstAmpereUnit, EeUnits.Current, "current I₁", out double firstAmpere, out errorMessage)
+                || !InputReader.TryReadNumber(secondVoltText, secondVoltUnit, EeUnits.Voltage, "voltage U₂", out double secondVolt, out errorMessage)
+                || !InputReader.TryReadNotNegative(secondAmpereText, secondAmpereUnit, EeUnits.Current, "current I₂", out double secondAmpere, out errorMessage))
             {
                 return null;
             }
@@ -241,19 +201,19 @@ else
             return TheveninSource.FromTwoLoads(firstVolt, firstAmpere, secondVolt, secondAmpere);
         }
 
-        if (!InputReader.TryReadPositive(voltText, voltUnit, UnitOption.Voltage, "open-circuit voltage", out double openCircuitVolt, out errorMessage))
+        if (!InputReader.TryReadPositive(voltText, voltUnit, EeUnits.Voltage, "open-circuit voltage", out double openCircuitVolt, out errorMessage))
         {
             return null;
         }
 
         if (mode == SourceMode.VoltageAndResistance)
         {
-            return InputReader.TryReadPositive(internalText, internalUnit, UnitOption.Resistance, "internal resistance", out double internalOhm, out errorMessage)
+            return InputReader.TryReadPositive(internalText, internalUnit, EeUnits.Resistance, "internal resistance", out double internalOhm, out errorMessage)
                 ? TheveninSource.FromVoltageAndResistance(openCircuitVolt, internalOhm)
                 : null;
         }
 
-        if (!InputReader.TryReadPositive(shortCircuitText, shortCircuitUnit, UnitOption.Current, "short-circuit current", out double shortCircuitAmpere, out errorMessage))
+        if (!InputReader.TryReadPositive(shortCircuitText, shortCircuitUnit, EeUnits.Current, "short-circuit current", out double shortCircuitAmpere, out errorMessage))
         {
             return null;
         }
@@ -322,20 +282,20 @@ else
     {
         mode = values.GetEnum("known", mode);
         voltText = values.Get("openCircuitVoltage", voltText);
-        voltUnit = values.GetUnit("openCircuitVoltageUnit", voltUnit, UnitOption.Voltage);
+        voltUnit = values.GetUnit("openCircuitVoltageUnit", voltUnit, EeUnits.Voltage);
         internalText = values.Get("internalResistance", internalText);
-        internalUnit = values.GetUnit("internalResistanceUnit", internalUnit, UnitOption.Resistance);
+        internalUnit = values.GetUnit("internalResistanceUnit", internalUnit, EeUnits.Resistance);
         shortCircuitText = values.Get("shortCircuitCurrent", shortCircuitText);
-        shortCircuitUnit = values.GetUnit("shortCircuitCurrentUnit", shortCircuitUnit, UnitOption.Current);
+        shortCircuitUnit = values.GetUnit("shortCircuitCurrentUnit", shortCircuitUnit, EeUnits.Current);
         firstVoltText = values.Get("firstVoltage", firstVoltText);
-        firstVoltUnit = values.GetUnit("firstVoltageUnit", firstVoltUnit, UnitOption.Voltage);
+        firstVoltUnit = values.GetUnit("firstVoltageUnit", firstVoltUnit, EeUnits.Voltage);
         firstAmpereText = values.Get("firstCurrent", firstAmpereText);
-        firstAmpereUnit = values.GetUnit("firstCurrentUnit", firstAmpereUnit, UnitOption.Current);
+        firstAmpereUnit = values.GetUnit("firstCurrentUnit", firstAmpereUnit, EeUnits.Current);
         secondVoltText = values.Get("secondVoltage", secondVoltText);
-        secondVoltUnit = values.GetUnit("secondVoltageUnit", secondVoltUnit, UnitOption.Voltage);
+        secondVoltUnit = values.GetUnit("secondVoltageUnit", secondVoltUnit, EeUnits.Voltage);
         secondAmpereText = values.Get("secondCurrent", secondAmpereText);
-        secondAmpereUnit = values.GetUnit("secondCurrentUnit", secondAmpereUnit, UnitOption.Current);
+        secondAmpereUnit = values.GetUnit("secondCurrentUnit", secondAmpereUnit, EeUnits.Current);
         loadText = values.Get("loadResistance", loadText);
-        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, UnitOption.Resistance);
+        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, EeUnits.Resistance);
     }
 }

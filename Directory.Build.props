@@ -1,0 +1,15 @@
+<Project>
+
+  <!--
+    The shared base calc-kit is a git submodule in lib/calc-kit. Its projects are referenced through CalcKitRoot.
+    To build against another copy, for example a working copy of calc-kit with uncommitted changes,
+    set CalcKitRoot as an environment variable or with -p:CalcKitRoot=C:\path\to\calc-kit\ (with the slash at the end).
+  -->
+  <PropertyGroup>
+    <CalcKitRoot Condition="'$(CalcKitRoot)' == ''">$(MSBuildThisFileDirectory)lib\calc-kit\</CalcKitRoot>
+  </PropertyGroup>
+
+  <!-- Target framework, packages, references to calc-kit and its namespaces, the same for every calculator. -->
+  <Import Project="$(CalcKitRoot)build\CalcKit.Calculator.props" />
+
+</Project>

@@ -10,61 +10,34 @@
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Input voltage U_in" />
-            <input inputmode="decimal" @bind="inputText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Voltage" @bind-Value="inputUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Input voltage U_in" @bind-Text="inputText" Units="EeUnits.Voltage" @bind-Unit="inputUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
-    <label>
-        R1
-        <input inputmode="decimal" @bind="upperText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        R2
-        <input inputmode="decimal" @bind="lowerText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Load R_L (optional)" />
-        <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+    <NumberField Label="R1" @bind-Text="upperText" Changed="Calculate" />
+    <NumberField Label="R2" @bind-Text="lowerText" Changed="Calculate" />
+    <NumberField Label="Load R_L (optional)" @bind-Text="loadText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Divider" Rows="analysisRows" />
-        </div>
-        <p class="formula">U<sub>out</sub> = U<sub>in</sub> · (R2 ∥ R<sub>L</sub>) / (R1 + R2 ∥ R<sub>L</sub>), R<sub>i</sub> = R1 ∥ R2</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Divider" Rows="analysisRows" />
     </div>
-}
+    <p class="formula">U<sub>out</sub> = U<sub>in</sub> · (R2 ∥ R<sub>L</sub>) / (R1 + R2 ∥ R<sub>L</sub>), R<sub>i</sub> = R1 ∥ R2</p>
+</CardResults>
 
 <h3 class="subheading">Design with standard values</h3>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Wanted output U_out" />
-            <input inputmode="decimal" @bind="wantedText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Voltage" @bind-Value="wantedUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Wanted output U_out" @bind-Text="wantedText" Units="EeUnits.Voltage" @bind-Unit="wantedUnit" Changed="Calculate" />
     </span>
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Total R1 + R2
-            <input inputmode="decimal" @bind="totalText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="totalUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Total R1 + R2" @bind-Text="totalText" Units="EeUnits.Resistance" @bind-Unit="totalUnit" Changed="Calculate" />
     </span>
     <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
 </div>
@@ -114,14 +87,14 @@
     protected override void Compute()
     {
         // U_in may be zero or negative, for example a −12 V rail. The divider is linear, so U_out takes the same sign.
-        if (!InputReader.TryReadNumber(inputText, inputUnit, UnitOption.Voltage, "input voltage", out double inputVolt, out errorMessage)
-            || !InputReader.TryReadPositive(upperText, resistanceUnit, UnitOption.Resistance, "R1", out double upperOhm, out errorMessage)
-            || !InputReader.TryReadPositive(lowerText, resistanceUnit, UnitOption.Resistance, "R2", out double lowerOhm, out errorMessage))
+        if (!InputReader.TryReadNumber(inputText, inputUnit, EeUnits.Voltage, "input voltage", out double inputVolt, out errorMessage)
+            || !InputReader.TryReadPositive(upperText, resistanceUnit, EeUnits.Resistance, "R1", out double upperOhm, out errorMessage)
+            || !InputReader.TryReadPositive(lowerText, resistanceUnit, EeUnits.Resistance, "R2", out double lowerOhm, out errorMessage))
         {
             return;
         }
 
-        if (!InputReader.TryReadOptionalPositive(loadText, resistanceUnit, UnitOption.Resistance, "load resistance", out double? loadOhm, out string? loadMessage))
+        if (!InputReader.TryReadOptionalPositive(loadText, resistanceUnit, EeUnits.Resistance, "load resistance", out double? loadOhm, out string? loadMessage))
         {
             AddWarning(OptionalInputWarning.For(loadMessage!, "the load and computes the divider unloaded"));
             loadOhm = null;
@@ -161,14 +134,14 @@
         designRows = [];
         designMessage = null;
 
-        if (!InputReader.TryReadNumber(inputText, inputUnit, UnitOption.Voltage, "input voltage", out double inputVolt, out _))
+        if (!InputReader.TryReadNumber(inputText, inputUnit, EeUnits.Voltage, "input voltage", out double inputVolt, out _))
         {
             return;
         }
 
         // On a negative rail the wanted output is negative too, so only the ratio has to lie between 0 and 1.
-        if (!InputReader.TryReadNumber(wantedText, wantedUnit, UnitOption.Voltage, "wanted output", out double wantedVolt, out designMessage)
-            || !InputReader.TryReadPositive(totalText, totalUnit, UnitOption.Resistance, "total R1 + R2", out double totalOhm, out designMessage))
+        if (!InputReader.TryReadNumber(wantedText, wantedUnit, EeUnits.Voltage, "wanted output", out double wantedVolt, out designMessage)
+            || !InputReader.TryReadPositive(totalText, totalUnit, EeUnits.Resistance, "total R1 + R2", out double totalOhm, out designMessage))
         {
             return;
         }
@@ -222,15 +195,15 @@
     protected override void Load(ShareValues values)
     {
         inputText = values.Get("inputVoltage", inputText);
-        inputUnit = values.GetUnit("inputVoltageUnit", inputUnit, UnitOption.Voltage);
+        inputUnit = values.GetUnit("inputVoltageUnit", inputUnit, EeUnits.Voltage);
         upperText = values.Get("upperResistance", upperText);
         lowerText = values.Get("lowerResistance", lowerText);
         loadText = values.Get("loadResistance", loadText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         wantedText = values.Get("wanted", wantedText);
-        wantedUnit = values.GetUnit("wantedUnit", wantedUnit, UnitOption.Voltage);
+        wantedUnit = values.GetUnit("wantedUnit", wantedUnit, EeUnits.Voltage);
         totalText = values.Get("total", totalText);
-        totalUnit = values.GetUnit("totalUnit", totalUnit, UnitOption.Resistance);
+        totalUnit = values.GetUnit("totalUnit", totalUnit, EeUnits.Resistance);
         series = values.GetEnum("series", series);
     }
 }

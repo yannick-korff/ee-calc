@@ -8,21 +8,15 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Parts
-        <select @bind="kind" @bind:after="ChangeKind">
-            <option value="@ComponentKind.Resistor">Resistors</option>
-            <option value="@ComponentKind.Inductor">Inductors</option>
-            <option value="@ComponentKind.Capacitor">Capacitors</option>
-        </select>
-    </label>
-    <label>
-        Connection
-        <select @bind="IsParallelChoice" @bind:after="Calculate">
-            <option value="false">Series</option>
-            <option value="true">Parallel</option>
-        </select>
-    </label>
+    <ChoiceField Label="Parts" @bind-Value="kind" Changed="ChangeKind">
+        <option value="@ComponentKind.Resistor">Resistors</option>
+        <option value="@ComponentKind.Inductor">Inductors</option>
+        <option value="@ComponentKind.Capacitor">Capacitors</option>
+    </ChoiceField>
+    <ChoiceField Label="Connection" @bind-Value="IsParallelChoice" Changed="Calculate">
+        <option value="false">Series</option>
+        <option value="true">Parallel</option>
+    </ChoiceField>
     <UnitSelect Units="Units" @bind-Value="unit" @bind-Value:after="Calculate" />
 </div>
 
@@ -30,10 +24,7 @@
     @for (int index = 0; index < PartCount; index++)
     {
         int part = index;
-        <label>
-            @($"{Symbol}{part + 1}")
-            <input inputmode="decimal" value="@partTexts[part]" @oninput="args => ChangePart(part, args)" />
-        </label>
+        <NumberField Label="@($"{Symbol}{part + 1}")" Text="@partTexts[part]" TextChanged="text => ChangePart(part, text)" />
     }
 </div>
 
@@ -41,44 +32,28 @@
     @if (isParallel)
     {
         <span class="value-unit">
-            <label>
-                Total current I (optional)
-                <input inputmode="decimal" @bind="totalCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Current" @bind-Value="totalCurrentUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Total current I (optional)" @bind-Text="totalCurrentText" Units="EeUnits.Current" @bind-Unit="totalCurrentUnit" Changed="Calculate" />
         </span>
     }
     else
     {
         <span class="value-unit">
-            <label>
-                Total voltage U (optional)
-                <input inputmode="decimal" @bind="totalVoltageText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Voltage" @bind-Value="totalVoltageUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Total voltage U (optional)" @bind-Text="totalVoltageText" Units="EeUnits.Voltage" @bind-Unit="totalVoltageUnit" Changed="Calculate" />
         </span>
     }
-    <label>
-        @($"Target {Symbol} (optional)")
-        <input inputmode="decimal" @bind="targetText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="@($"Target {Symbol} (optional)")" @bind-Text="targetText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Total" Rows="totalRows" />
-            @if (shareRows.Count > 0)
-            {
-                <ResultGroup Title="@shareTitle" Rows="shareRows" />
-            }
-        </div>
-        <p class="formula">@Formula</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Total" Rows="totalRows" />
+        @if (shareRows.Count > 0)
+        {
+            <ResultGroup Title="@shareTitle" Rows="shareRows" />
+        }
     </div>
-}
+    <p class="formula">@Formula</p>
+</CardResults>
 
 @code {
     private const int PartCount = 6;
@@ -105,9 +80,9 @@
 
     private UnitOption[] Units => kind switch
     {
-        ComponentKind.Inductor => UnitOption.Inductance,
-        ComponentKind.Capacitor => UnitOption.Capacitance,
-        _ => UnitOption.Resistance,
+        ComponentKind.Inductor => EeUnits.Inductance,
+        ComponentKind.Capacitor => EeUnits.Capacitance,
+        _ => EeUnits.Resistance,
     };
 
     private string Symbol => kind switch
@@ -150,9 +125,9 @@
         Calculate();
     }
 
-    private void ChangePart(int index, ChangeEventArgs args)
+    private void ChangePart(int index, string text)
     {
-        partTexts[index] = args.Value?.ToString() ?? "";
+        partTexts[index] = text;
         Calculate();
     }
 
@@ -211,8 +186,8 @@
         double source;
         string? message;
         bool isRead = isParallel
-            ? InputReader.TryReadNumber(sourceText, totalCurrentUnit, UnitOption.Current, "total current", out source, out message)
-            : InputReader.TryReadNumber(sourceText, totalVoltageUnit, UnitOption.Voltage, "total voltage", out source, out message);
+            ? InputReader.TryReadNumber(sourceText, totalCurrentUnit, EeUnits.Current, "total current", out source, out message)
+            : InputReader.TryReadNumber(sourceText, totalVoltageUnit, EeUnits.Voltage, "total voltage", out source, out message);
 
         if (!isRead)
         {
@@ -318,9 +293,9 @@
 
         unit = values.GetUnit("partUnit", fittingUnit, Units);
         totalVoltageText = values.Get("totalVoltage", totalVoltageText);
-        totalVoltageUnit = values.GetUnit("totalVoltageUnit", totalVoltageUnit, UnitOption.Voltage);
+        totalVoltageUnit = values.GetUnit("totalVoltageUnit", totalVoltageUnit, EeUnits.Voltage);
         totalCurrentText = values.Get("totalCurrent", totalCurrentText);
-        totalCurrentUnit = values.GetUnit("totalCurrentUnit", totalCurrentUnit, UnitOption.Current);
+        totalCurrentUnit = values.GetUnit("totalCurrentUnit", totalCurrentUnit, EeUnits.Current);
         targetText = values.Get("target", targetText);
 
         for (int index = 0; index < PartCount; index++)

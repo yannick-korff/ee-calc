@@ -23,15 +23,6 @@ public class AcTests
     }
 
     [Fact]
-    public void TheCornerOfRcAndRlFollowsFromTheTimeConstant()
-    {
-        Assert.Equal(159.155, FirstOrderFilter.CornerFromRc(1e3, 1e-6), 1e-3);
-        Assert.Equal(15915.5, FirstOrderFilter.CornerFromRl(1e3, 10e-3), 0.1);
-        Assert.Equal(1e-6, FirstOrderFilter.CapacitanceForCorner(159.1549431, 1e3), 1e-15);
-        Assert.Equal(10e-3, FirstOrderFilter.InductanceForCorner(15915.49431, 1e3), 1e-10);
-    }
-
-    [Fact]
     public void ThreeOhmAndFourOhmReactanceGiveTheThreeFourFiveTriangle()
     {
         // X_L = 4 Ω at 50 Hz: L = 4 / (2π·50) = 12.732 mH.
@@ -190,7 +181,7 @@ public class AcTests
     [Fact]
     public void TheReadmeFilterExampleIsReproduced()
     {
-        double corner = FirstOrderFilter.CornerFromRc(1e3, 100e-9);
+        double corner = FirstOrderCorner.FromRcHz(1e3, 100e-9);
 
         Assert.Equal(1591.55, corner, 0.01);
         Assert.Equal(0.157177, FirstOrderFilter.Transfer(FilterType.LowPass, 10e3, corner).Magnitude, 1e-6);

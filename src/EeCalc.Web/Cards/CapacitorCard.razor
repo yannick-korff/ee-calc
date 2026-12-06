@@ -7,21 +7,14 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Shape
-        <select @bind="shape" @bind:after="Calculate">
-            <option value="@CapacitorShape.Plate">Plate capacitor</option>
-            <option value="@CapacitorShape.TwoLayerPlate">Two-layer plates</option>
-            <option value="@CapacitorShape.Coaxial">Coaxial cylinders</option>
-            <option value="@CapacitorShape.Sphere">Concentric spheres</option>
-        </select>
-    </label>
+    <ChoiceField Label="Shape" @bind-Value="shape" LabelClass="wide" Changed="Calculate">
+        <option value="@CapacitorShape.Plate">Plate capacitor</option>
+        <option value="@CapacitorShape.TwoLayerPlate">Two-layer plates</option>
+        <option value="@CapacitorShape.Coaxial">Coaxial cylinders</option>
+        <option value="@CapacitorShape.Sphere">Concentric spheres</option>
+    </ChoiceField>
     <span class="value-unit">
-        <label>
-            Voltage U
-            <input inputmode="decimal" @bind="voltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Voltage" @bind-Value="voltUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Voltage U" @bind-Text="voltText" Units="EeUnits.Voltage" @bind-Unit="voltUnit" Changed="Calculate" />
     </span>
 </div>
 
@@ -31,100 +24,48 @@
     case CapacitorShape.Plate:
         <div class="input-row">
             <span class="value-unit">
-                <label>
-                    Area A
-                    <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Area" @bind-Value="areaUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Area A" @bind-Text="areaText" Units="EeUnits.Area" @bind-Unit="areaUnit" Changed="Calculate" />
             </span>
             <span class="value-unit">
-                <label>
-                    Gap d
-                    <input inputmode="decimal" @bind="gapText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="gapUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Gap d" @bind-Text="gapText" Units="EeUnits.Length" @bind-Unit="gapUnit" Changed="Calculate" />
             </span>
-            <label>
-                <SubscriptText Text="Relative permittivity ε_r" />
-                <input inputmode="decimal" list="permittivities" @bind="firstPermittivityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Relative permittivity ε_r" @bind-Text="firstPermittivityText" List="permittivities" Changed="Calculate" />
         </div>
         break;
     case CapacitorShape.TwoLayerPlate:
         <div class="input-row">
             <span class="value-unit">
-                <label>
-                    Area A
-                    <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Area" @bind-Value="areaUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Area A" @bind-Text="areaText" Units="EeUnits.Area" @bind-Unit="areaUnit" Changed="Calculate" />
             </span>
         </div>
         <div class="input-row">
-            <label>
-                Layer d₁
-                <input inputmode="decimal" @bind="firstLayerText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <label>
-                Layer d₂
-                <input inputmode="decimal" @bind="secondLayerText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Length" @bind-Value="layerUnit" @bind-Value:after="Calculate" Label="Layers" />
+            <NumberField Label="Layer d₁" @bind-Text="firstLayerText" Changed="Calculate" />
+            <NumberField Label="Layer d₂" @bind-Text="secondLayerText" Units="EeUnits.Length" @bind-Unit="layerUnit" UnitLabel="Layers" Changed="Calculate" />
         </div>
         <div class="input-row">
-            <label>
-                <SubscriptText Text="Relative permittivity ε_r1" />
-                <input inputmode="decimal" list="permittivities" @bind="firstPermittivityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <label>
-                <SubscriptText Text="Relative permittivity ε_r2" />
-                <input inputmode="decimal" list="permittivities" @bind="secondPermittivityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Relative permittivity ε_r1" @bind-Text="firstPermittivityText" List="permittivities" Changed="Calculate" />
+            <NumberField Label="Relative permittivity ε_r2" @bind-Text="secondPermittivityText" List="permittivities" Changed="Calculate" />
         </div>
         break;
     case CapacitorShape.Coaxial:
         <div class="input-row">
-            <label>
-                <SubscriptText Text="Inner Ø d_i" />
-                <input inputmode="decimal" @bind="innerDiameterText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <label>
-                <SubscriptText Text="Outer Ø d_a" />
-                <input inputmode="decimal" @bind="outerDiameterText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Length" @bind-Value="diameterUnit" @bind-Value:after="Calculate" Label="Diameters" />
+            <NumberField Label="Inner Ø d_i" @bind-Text="innerDiameterText" Changed="Calculate" />
+            <NumberField Label="Outer Ø d_a" @bind-Text="outerDiameterText" Units="EeUnits.Length" @bind-Unit="diameterUnit" UnitLabel="Diameters" Changed="Calculate" />
         </div>
         <div class="input-row">
             <span class="value-unit">
-                <label>
-                    Length l
-                    <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
-                </label>
-                <UnitSelect Units="UnitOption.Length" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+                <NumberField Label="Length l" @bind-Text="lengthText" Units="EeUnits.Length" @bind-Unit="lengthUnit" Changed="Calculate" />
             </span>
-            <label>
-                <SubscriptText Text="Relative permittivity ε_r" />
-                <input inputmode="decimal" list="permittivities" @bind="firstPermittivityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Relative permittivity ε_r" @bind-Text="firstPermittivityText" List="permittivities" Changed="Calculate" />
         </div>
         break;
     default:
         <div class="input-row">
-            <label>
-                <SubscriptText Text="Inner radius r_i" />
-                <input inputmode="decimal" @bind="innerRadiusText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <label>
-                <SubscriptText Text="Outer radius r_a (optional)" />
-                <input inputmode="decimal" @bind="outerRadiusText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Length" @bind-Value="radiusUnit" @bind-Value:after="Calculate" Label="Radii" />
+            <NumberField Label="Inner radius r_i" @bind-Text="innerRadiusText" Changed="Calculate" />
+            <NumberField Label="Outer radius r_a (optional)" @bind-Text="outerRadiusText" Units="EeUnits.Length" @bind-Unit="radiusUnit" UnitLabel="Radii" Changed="Calculate" />
         </div>
         <div class="input-row">
-            <label>
-                <SubscriptText Text="Relative permittivity ε_r" />
-                <input inputmode="decimal" list="permittivities" @bind="firstPermittivityText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
+            <NumberField Label="Relative permittivity ε_r" @bind-Text="firstPermittivityText" List="permittivities" Changed="Calculate" />
         </div>
         break;
 }
@@ -139,18 +80,13 @@
     <option value="10"></option>
 </datalist>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Capacitor" Rows="capacitorRows" />
-            <ResultGroup Title="Field" Rows="fieldRows" />
-        </div>
-        <p class="formula"><SubscriptText Text="@Formula" /></p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Capacitor" Rows="capacitorRows" />
+        <ResultGroup Title="Field" Rows="fieldRows" />
     </div>
-}
+    <p class="formula"><SubscriptText Text="@Formula" /></p>
+</CardResults>
 
 @code {
     private enum CapacitorShape
@@ -211,7 +147,7 @@
 
     protected override void Compute()
     {
-        if (!InputReader.TryReadNumber(voltText, voltUnit, UnitOption.Voltage, "voltage", out double volt, out errorMessage)
+        if (!InputReader.TryReadNumber(voltText, voltUnit, EeUnits.Voltage, "voltage", out double volt, out errorMessage)
             || !InputReader.TryReadPositive(firstPermittivityText, "relative permittivity εr", out double firstPermittivity, out errorMessage))
         {
             return;
@@ -288,8 +224,8 @@
 
     private CapacitorField? ComputePlate(double permittivity)
     {
-        if (!InputReader.TryReadPositive(areaText, areaUnit, UnitOption.Area, "area", out double area, out errorMessage)
-            || !InputReader.TryReadPositive(gapText, gapUnit, UnitOption.Length, "gap", out double gap, out errorMessage))
+        if (!InputReader.TryReadPositive(areaText, areaUnit, EeUnits.Area, "area", out double area, out errorMessage)
+            || !InputReader.TryReadPositive(gapText, gapUnit, EeUnits.Length, "gap", out double gap, out errorMessage))
         {
             return null;
         }
@@ -299,9 +235,9 @@
 
     private CapacitorField? ComputeTwoLayers(double firstPermittivity, double volt)
     {
-        if (!InputReader.TryReadPositive(areaText, areaUnit, UnitOption.Area, "area", out double area, out errorMessage)
-            || !InputReader.TryReadPositive(firstLayerText, layerUnit, UnitOption.Length, "thickness d₁", out double firstGap, out errorMessage)
-            || !InputReader.TryReadPositive(secondLayerText, layerUnit, UnitOption.Length, "thickness d₂", out double secondGap, out errorMessage)
+        if (!InputReader.TryReadPositive(areaText, areaUnit, EeUnits.Area, "area", out double area, out errorMessage)
+            || !InputReader.TryReadPositive(firstLayerText, layerUnit, EeUnits.Length, "thickness d₁", out double firstGap, out errorMessage)
+            || !InputReader.TryReadPositive(secondLayerText, layerUnit, EeUnits.Length, "thickness d₂", out double secondGap, out errorMessage)
             || !InputReader.TryReadPositive(secondPermittivityText, "relative permittivity εr₂", out double secondPermittivity, out errorMessage))
         {
             return null;
@@ -331,9 +267,9 @@
 
     private CapacitorField? ComputeCoaxial(double permittivity)
     {
-        if (!InputReader.TryReadPositive(innerDiameterText, diameterUnit, UnitOption.Length, "inner diameter", out double innerDiameter, out errorMessage)
-            || !InputReader.TryReadPositive(outerDiameterText, diameterUnit, UnitOption.Length, "outer diameter", out double outerDiameter, out errorMessage)
-            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.Length, "length", out double length, out errorMessage))
+        if (!InputReader.TryReadPositive(innerDiameterText, diameterUnit, EeUnits.Length, "inner diameter", out double innerDiameter, out errorMessage)
+            || !InputReader.TryReadPositive(outerDiameterText, diameterUnit, EeUnits.Length, "outer diameter", out double outerDiameter, out errorMessage)
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, EeUnits.Length, "length", out double length, out errorMessage))
         {
             return null;
         }
@@ -351,8 +287,8 @@
 
     private CapacitorField? ComputeSphere(double permittivity)
     {
-        if (!InputReader.TryReadPositive(innerRadiusText, radiusUnit, UnitOption.Length, "inner radius", out double innerRadius, out errorMessage)
-            || !InputReader.TryReadOptionalPositive(outerRadiusText, radiusUnit, UnitOption.Length, "outer radius", out double? outerRadius, out errorMessage))
+        if (!InputReader.TryReadPositive(innerRadiusText, radiusUnit, EeUnits.Length, "inner radius", out double innerRadius, out errorMessage)
+            || !InputReader.TryReadOptionalPositive(outerRadiusText, radiusUnit, EeUnits.Length, "outer radius", out double? outerRadius, out errorMessage))
         {
             return null;
         }
@@ -394,23 +330,23 @@
     {
         shape = values.GetEnum("shape", shape);
         voltText = values.Get("voltage", voltText);
-        voltUnit = values.GetUnit("voltageUnit", voltUnit, UnitOption.Voltage);
+        voltUnit = values.GetUnit("voltageUnit", voltUnit, EeUnits.Voltage);
         areaText = values.Get("area", areaText);
-        areaUnit = values.GetUnit("areaUnit", areaUnit, UnitOption.Area);
+        areaUnit = values.GetUnit("areaUnit", areaUnit, EeUnits.Area);
         gapText = values.Get("gap", gapText);
-        gapUnit = values.GetUnit("gapUnit", gapUnit, UnitOption.Length);
+        gapUnit = values.GetUnit("gapUnit", gapUnit, EeUnits.Length);
         firstLayerText = values.Get("firstLayerThickness", firstLayerText);
         secondLayerText = values.Get("secondLayerThickness", secondLayerText);
-        layerUnit = values.GetUnit("layerUnit", layerUnit, UnitOption.Length);
+        layerUnit = values.GetUnit("layerUnit", layerUnit, EeUnits.Length);
         firstPermittivityText = values.Get("permittivity", firstPermittivityText);
         secondPermittivityText = values.Get("secondPermittivity", secondPermittivityText);
         innerDiameterText = values.Get("innerDiameter", innerDiameterText);
         outerDiameterText = values.Get("outerDiameter", outerDiameterText);
-        diameterUnit = values.GetUnit("diameterUnit", diameterUnit, UnitOption.Length);
+        diameterUnit = values.GetUnit("diameterUnit", diameterUnit, EeUnits.Length);
         lengthText = values.Get("length", lengthText);
-        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.Length);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, EeUnits.Length);
         innerRadiusText = values.Get("innerRadius", innerRadiusText);
         outerRadiusText = values.Get("outerRadius", outerRadiusText);
-        radiusUnit = values.GetUnit("radiusUnit", radiusUnit, UnitOption.Length);
+        radiusUnit = values.GetUnit("radiusUnit", radiusUnit, EeUnits.Length);
     }
 }

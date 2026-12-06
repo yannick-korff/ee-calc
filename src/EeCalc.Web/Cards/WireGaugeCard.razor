@@ -8,13 +8,10 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Given
-        <select @bind="FromGaugeChoice" @bind:after="Calculate">
-            <option value="true">AWG</option>
-            <option value="false">Cross-section</option>
-        </select>
-    </label>
+    <ChoiceField Label="Given" @bind-Value="FromGaugeChoice" LabelClass="wide" Changed="Calculate">
+        <option value="true">AWG</option>
+        <option value="false">Cross-section</option>
+    </ChoiceField>
     @if (fromGauge)
     {
         <label>
@@ -24,18 +21,12 @@
     }
     else
     {
-        <label>
-            Cross-section A (mm²)
-            <input inputmode="decimal" @bind="areaText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Cross-section A (mm²)" @bind-Text="areaText" Changed="Calculate" />
     }
-    <label>
-        Material
-        <select @bind="materialName" @bind:after="Calculate">
-            <option value="Copper">Copper</option>
-            <option value="Aluminium">Aluminium</option>
-        </select>
-    </label>
+    <ChoiceField Label="Material" @bind-Value="materialName" Changed="Calculate">
+        <option value="Copper">Copper</option>
+        <option value="Aluminium">Aluminium</option>
+    </ChoiceField>
 </div>
 
 <datalist id="wire-gauges">
@@ -45,21 +36,16 @@
     }
 </datalist>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Wire" Rows="wireRows" />
-            @if (gaugeRows.Count > 0)
-            {
-                <ResultGroup Title="Gauges" Rows="gaugeRows" />
-            }
-        </div>
-        <p class="formula">d = 0.127 mm · 92^((36 − n)/39), A = π·d²/4, R' = ρ₂₀ / A, 1 mil = 0.0254 mm, 1 kcmil = 0.5067 mm²</p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Wire" Rows="wireRows" />
+        @if (gaugeRows.Count > 0)
+        {
+            <ResultGroup Title="Gauges" Rows="gaugeRows" />
+        }
     </div>
-}
+    <p class="formula">d = 0.127 mm · 92^((36 − n)/39), A = π·d²/4, R' = ρ₂₀ / A, 1 mil = 0.0254 mm, 1 kcmil = 0.5067 mm²</p>
+</CardResults>
 
 @code {
     private static readonly string[] CommonGauges = ["4/0", "3/0", "2/0", "1/0", "2", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24", "26", "28", "30"];

@@ -7,53 +7,36 @@
 </p>
 
 <div class="input-row">
-    <label class="wide">
-        Waveform
-        <select @bind="waveform.Shape" @bind:after="Calculate">
-            @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
-            {
-                <option value="@shape">@name</option>
-            }
-        </select>
-    </label>
+    <ChoiceField Label="Waveform" @bind-Value="waveform.Shape" LabelClass="wide" Changed="Calculate">
+        @foreach ((WaveformShape shape, string name) in WaveformInput.Shapes)
+        {
+            <option value="@shape">@name</option>
+        }
+    </ChoiceField>
     @if (waveform.HasParameter)
     {
-        <label>
-            @waveform.ParameterLabel
-            <input inputmode="decimal" @bind="waveform.ParameterText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="@waveform.ParameterLabel" @bind-Text="waveform.ParameterText" Changed="Calculate" />
     }
-    <label>
-        Peak Û (V)
-        <input inputmode="decimal" @bind="peakText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Meter coupling
-        <select @bind="AcCoupledChoice" @bind:after="Calculate">
-            <option value="false">DC</option>
-            <option value="true">AC</option>
-        </select>
-    </label>
+    <NumberField Label="Peak Û (V)" @bind-Text="peakText" Changed="Calculate" />
+    <ChoiceField Label="Meter coupling" @bind-Value="AcCoupledChoice" Changed="Calculate">
+        <option value="false">DC</option>
+        <option value="true">AC</option>
+    </ChoiceField>
 </div>
 
-<CardMessage Error="@errorMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Values" Rows="valueRows" />
-            <ResultGroup Title="Factors" Rows="factorRows" />
-            <ResultGroup Title="Meter reading" Rows="meterRows" />
-        </div>
-        <p class="formula">U = √(1/T·∫u² dt), |u|‾ = 1/T·∫|u| dt, ū = 1/T·∫u dt, F = U/|u|‾, C = u<sub>max</sub>/U, U~ = √(U² − ū²)</p>
-
-        @if (waveScale is not null)
-        {
-            <LinePlot Scale="waveScale" Curves="waveCurves" Levels="waveLevels" Description="One period of the waveform with its RMS value and its rectified mean." />
-        }
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Values" Rows="valueRows" />
+        <ResultGroup Title="Factors" Rows="factorRows" />
+        <ResultGroup Title="Meter reading" Rows="meterRows" />
     </div>
-}
+    <p class="formula">U = √(1/T·∫u² dt), |u|‾ = 1/T·∫|u| dt, ū = 1/T·∫u dt, F = U/|u|‾, C = u<sub>max</sub>/U, U~ = √(U² − ū²)</p>
+
+    @if (waveScale is not null)
+    {
+        <LinePlot Scale="waveScale" Curves="waveCurves" Levels="waveLevels" Description="One period of the waveform with its RMS value and its rectified mean." />
+    }
+</CardResults>
 
 @code {
     private readonly WaveformInput waveform = new(WaveformShape.HalfWaveRectified);

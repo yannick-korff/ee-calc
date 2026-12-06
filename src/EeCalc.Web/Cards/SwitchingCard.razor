@@ -7,110 +7,71 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Circuit
-        <select @bind="circuit" @bind:after="Calculate">
-            <option value="@FirstOrderCircuit.Rc">R + C</option>
-            <option value="@FirstOrderCircuit.Rl">R + L</option>
-        </select>
-    </label>
-    <label>
-        Voltage U after the switch (V)
-        <input inputmode="decimal" @bind="sourceText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="Circuit" @bind-Value="circuit" Changed="Calculate">
+        <option value="@FirstOrderCircuit.Rc">R + C</option>
+        <option value="@FirstOrderCircuit.Rl">R + L</option>
+    </ChoiceField>
+    <NumberField Label="Voltage U after the switch (V)" @bind-Text="sourceText" Changed="Calculate" />
     @if (IsRc)
     {
-        <label>
-            <SubscriptText Text="Start voltage u_C(0) (V)" />
-            <input inputmode="decimal" @bind="startVoltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Start voltage u_C(0) (V)" @bind-Text="startVoltText" Changed="Calculate" />
     }
     else
     {
-        <label>
-            <SubscriptText Text="Start current i_L(0) (A)" />
-            <input inputmode="decimal" @bind="startCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Start current i_L(0) (A)" @bind-Text="startCurrentText" Changed="Calculate" />
     }
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Resistance R
-            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Resistance R" @bind-Text="resistanceText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
     </span>
     @if (IsRc)
     {
         <span class="value-unit">
-            <label>
-                Capacitance C
-                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
         </span>
     }
     else
     {
         <span class="value-unit">
-            <label>
-                Inductance L
-                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Inductance L" @bind-Text="inductanceText" Units="EeUnits.Inductance" @bind-Unit="inductanceUnit" Changed="Calculate" />
         </span>
     }
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Time t (optional)
-            <input inputmode="decimal" @bind="timeText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Time" @bind-Value="timeUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Time t (optional)" @bind-Text="timeText" Units="EeUnits.Time" @bind-Unit="timeUnit" Changed="Calculate" />
     </span>
     @if (IsRc)
     {
-        <label>
-            <SubscriptText Text="Target voltage u_C (V, optional)" />
-            <input inputmode="decimal" @bind="targetVoltText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Target voltage u_C (V, optional)" @bind-Text="targetVoltText" Changed="Calculate" />
     }
     else
     {
-        <label>
-            <SubscriptText Text="Target current i_L (A, optional)" />
-            <input inputmode="decimal" @bind="targetCurrentText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
+        <NumberField Label="Target current i_L (A, optional)" @bind-Text="targetCurrentText" Changed="Calculate" />
     }
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Transient" Rows="transientRows" />
-            @if (pointRows.Count > 0)
-            {
-                <ResultGroup Title="At t and target" Rows="pointRows" />
-            }
-        </div>
-        <p class="formula"><SubscriptText Text="@(IsRc ? "τ = R·C, u_C(t) = U + (u_C(0) − U)·exp(−t/τ), i = (U − u_C)/R" : "τ = L/R, i_L(t) = U/R + (i_L(0) − U/R)·exp(−t/τ), u_L = U − R·i_L")" /></p>
-
-        @if (stateScale is not null && counterpartScale is not null)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Transient" Rows="transientRows" />
+        @if (pointRows.Count > 0)
         {
-            <LinePlot Scale="stateScale" Curves="stateCurves" Markers="markers" Levels="stateLevels" Dot="stateDot" DotLabel="At t"
-                      Description="The capacitor voltage or the coil current over the time." />
-            <LinePlot Scale="counterpartScale" Curves="counterpartCurves" Markers="markers"
-                      Description="The capacitor current or the coil voltage over the time." />
+            <ResultGroup Title="At t and target" Rows="pointRows" />
         }
     </div>
-}
+    <p class="formula"><SubscriptText Text="@(IsRc ? "τ = R·C, u_C(t) = U + (u_C(0) − U)·exp(−t/τ), i = (U − u_C)/R" : "τ = L/R, i_L(t) = U/R + (i_L(0) − U/R)·exp(−t/τ), u_L = U − R·i_L")" /></p>
+
+    @if (stateScale is not null && counterpartScale is not null)
+    {
+        <LinePlot Scale="stateScale" Curves="stateCurves" Markers="markers" Levels="stateLevels" Dot="stateDot" DotLabel="At t"
+                  Description="The capacitor voltage or the coil current over the time." />
+        <LinePlot Scale="counterpartScale" Curves="counterpartCurves" Markers="markers"
+                  Description="The capacitor current or the coil voltage over the time." />
+    }
+</CardResults>
 
 @code {
     private FirstOrderCircuit circuit = FirstOrderCircuit.Rc;
@@ -159,14 +120,14 @@
 
         if (!InputReader.TryReadNumber(sourceText, "voltage U", out double sourceVolt, out errorMessage)
             || !InputReader.TryReadNumber(IsRc ? startVoltText : startCurrentText, IsRc ? "start voltage of the capacitor" : "start current of the coil", out double startValue, out errorMessage)
-            || !InputReader.TryReadPositive(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage))
+            || !InputReader.TryReadPositive(resistanceText, resistanceUnit, EeUnits.Resistance, "resistance R", out double resistance, out errorMessage))
         {
             return;
         }
 
         bool partIsValid = IsRc
-            ? InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out reactivePart, out errorMessage)
-            : InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out reactivePart, out errorMessage);
+            ? InputReader.TryReadPositive(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", out reactivePart, out errorMessage)
+            : InputReader.TryReadPositive(inductanceText, inductanceUnit, EeUnits.Inductance, "inductance L", out reactivePart, out errorMessage);
 
         if (!partIsValid)
         {
@@ -217,7 +178,7 @@
 
         if (!string.IsNullOrWhiteSpace(timeText))
         {
-            if (InputReader.TryReadNotNegative(timeText, timeUnit, UnitOption.Time, "time t", out double time, out string? message))
+            if (InputReader.TryReadNotNegative(timeText, timeUnit, EeUnits.Time, "time t", out double time, out string? message))
             {
                 pointTime = time;
                 pointRows.Add(ResultRow.WithPrefix(transient.StateAt(time), stateUnit, IsRc ? "u_C(t)" : "i_L(t)"));
@@ -320,13 +281,13 @@
         startVoltText = values.Get("startVoltage", startVoltText);
         startCurrentText = values.Get("startCurrent", startCurrentText);
         resistanceText = values.Get("resistance", resistanceText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
         inductanceText = values.Get("inductance", inductanceText);
-        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, EeUnits.Inductance);
         timeText = values.Get("time", timeText);
-        timeUnit = values.GetUnit("timeUnit", timeUnit, UnitOption.Time);
+        timeUnit = values.GetUnit("timeUnit", timeUnit, EeUnits.Time);
         targetVoltText = values.Get("targetVoltage", targetVoltText);
         targetCurrentText = values.Get("targetCurrent", targetCurrentText);
     }

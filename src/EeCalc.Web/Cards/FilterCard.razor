@@ -9,112 +9,74 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Parts
-        <select @bind="UsesInductorChoice" @bind:after="Calculate">
-            <option value="false">RC</option>
-            <option value="true">RL</option>
-        </select>
-    </label>
-    <label>
-        Type
-        <select @bind="filterType" @bind:after="Calculate">
-            <option value="@FilterType.LowPass">Low-pass</option>
-            <option value="@FilterType.HighPass">High-pass</option>
-        </select>
-    </label>
-    <label>
-        Given
-        <select @bind="FromCornerChoice" @bind:after="Calculate">
-            <option value="false">R and @(usesInductor ? "L" : "C")</option>
-            <option value="true">Corner frequency and R</option>
-        </select>
-    </label>
+    <ChoiceField Label="Parts" @bind-Value="UsesInductorChoice" Changed="Calculate">
+        <option value="false">RC</option>
+        <option value="true">RL</option>
+    </ChoiceField>
+    <ChoiceField Label="Type" @bind-Value="filterType" Changed="Calculate">
+        <option value="@FilterType.LowPass">Low-pass</option>
+        <option value="@FilterType.HighPass">High-pass</option>
+    </ChoiceField>
+    <ChoiceField Label="Given" @bind-Value="FromCornerChoice" Changed="Calculate">
+        <option value="false">R and @(usesInductor ? "L" : "C")</option>
+        <option value="true">Corner frequency and R</option>
+    </ChoiceField>
 </div>
 
 <pre class="schematic">@Schematic</pre>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Resistance R
-            <input inputmode="decimal" @bind="resistanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="resistanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Resistance R" @bind-Text="resistanceText" Units="EeUnits.Resistance" @bind-Unit="resistanceUnit" Changed="Calculate" />
     </span>
     @if (fromCorner)
     {
         <span class="value-unit">
-            <label>
-                <SubscriptText Text="Corner frequency f_c" />
-                <input inputmode="decimal" @bind="cornerText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Frequency" @bind-Value="cornerUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Corner frequency f_c" @bind-Text="cornerText" Units="EeUnits.Frequency" @bind-Unit="cornerUnit" Changed="Calculate" />
         </span>
         <SeriesSelect @bind-Value="series" @bind-Value:after="Calculate" />
     }
     else if (usesInductor)
     {
         <span class="value-unit">
-            <label>
-                Inductance L
-                <input inputmode="decimal" @bind="inductanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Inductance" @bind-Value="inductanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Inductance L" @bind-Text="inductanceText" Units="EeUnits.Inductance" @bind-Unit="inductanceUnit" Changed="Calculate" />
         </span>
     }
     else
     {
         <span class="value-unit">
-            <label>
-                Capacitance C
-                <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-            </label>
-            <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+            <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
         </span>
     }
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Frequency f (optional)
-            <input inputmode="decimal" @bind="checkText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Frequency" @bind-Value="checkUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Frequency f (optional)" @bind-Text="checkText" Units="EeUnits.Frequency" @bind-Unit="checkUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            <SubscriptText Text="Load resistance R_L (optional)" />
-            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Resistance" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Load resistance R_L (optional)" @bind-Text="loadText" Units="EeUnits.Resistance" @bind-Unit="loadUnit" Changed="Calculate" />
     </span>
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Filter" Rows="filterRows" />
-            @if (checkRows.Count > 0)
-            {
-                <ResultGroup Title="At f" Rows="checkRows" />
-            }
-        </div>
-        <p class="formula"><SubscriptText Text="@Formula" /></p>
-
-        @if (gainScale is not null && phaseScale is not null)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Filter" Rows="filterRows" />
+        @if (checkRows.Count > 0)
         {
-            <FrequencyPlot Scale="gainScale" ValueUnit="dB" ValueGridLines="gainGridLines" Curves="gainCurves" Markers="markers"
-                           Dot="gainDot" DotLabel="At f" Description="Gain of the filter in dB over the frequency." />
-            <FrequencyPlot Scale="phaseScale" ValueUnit="°" ValueGridLines="phaseGridLines" Curves="phaseCurves" Markers="markers"
-                           Dot="phaseDot" DotLabel="At f" Description="Phase of the filter in degrees over the frequency." />
+            <ResultGroup Title="At f" Rows="checkRows" />
         }
     </div>
-}
+    <p class="formula"><SubscriptText Text="@Formula" /></p>
+
+    @if (gainScale is not null && phaseScale is not null)
+    {
+        <FrequencyPlot Scale="gainScale" ValueUnit="dB" ValueGridLines="gainGridLines" Curves="gainCurves" Markers="markers"
+                       Dot="gainDot" DotLabel="At f" Description="Gain of the filter in dB over the frequency." />
+        <FrequencyPlot Scale="phaseScale" ValueUnit="°" ValueGridLines="phaseGridLines" Curves="phaseCurves" Markers="markers"
+                       Dot="phaseDot" DotLabel="At f" Description="Phase of the filter in degrees over the frequency." />
+    }
+</CardResults>
 
 @code {
     private const int DecadesAroundCorner = 3;
@@ -218,7 +180,7 @@
         hasLoad = false;
         passbandGain = 1;
 
-        if (!InputReader.TryReadPositive(resistanceText, resistanceUnit, UnitOption.Resistance, "resistance R", out double resistance, out errorMessage))
+        if (!InputReader.TryReadPositive(resistanceText, resistanceUnit, EeUnits.Resistance, "resistance R", out double resistance, out errorMessage))
         {
             return;
         }
@@ -228,7 +190,7 @@
         passbandGain = FirstOrderFilter.PassbandGain(Parts, filterType, resistance, load);
 
         // The source sees R ∥ R_L (Thévenin), so this resistance sets τ in both modes.
-        double loadedResistance = FirstOrderFilter.LoadedResistanceOhm(resistance, load);
+        double loadedResistance = FirstOrderCorner.LoadedResistanceOhm(resistance, load);
         double? corner = fromCorner ? DesignPart(loadedResistance) : AnalyzeParts(loadedResistance);
 
         if (corner is not double cornerHz || !CheckFinite(cornerHz))
@@ -266,7 +228,7 @@
     /// </summary>
     private double? ReadLoad()
     {
-        if (!InputReader.TryReadOptionalPositive(loadText, loadUnit, UnitOption.Resistance, "load resistance", out double? load, out string? message))
+        if (!InputReader.TryReadOptionalPositive(loadText, loadUnit, EeUnits.Resistance, "load resistance", out double? load, out string? message))
         {
             AddWarning(OptionalInputWarning.For(message!, "the load"));
             return null;
@@ -282,22 +244,22 @@
     {
         if (usesInductor)
         {
-            if (!InputReader.TryReadPositive(inductanceText, inductanceUnit, UnitOption.Inductance, "inductance L", out double inductance, out errorMessage))
+            if (!InputReader.TryReadPositive(inductanceText, inductanceUnit, EeUnits.Inductance, "inductance L", out double inductance, out errorMessage))
             {
                 return null;
             }
 
-            double corner = FirstOrderFilter.CornerFromRl(resistance, inductance);
+            double corner = FirstOrderCorner.FromRlHz(resistance, inductance);
             filterRows.Add(ResultRow.WithPrefix(corner, "Hz", "f_c", mark: RowMark.Result));
             return corner;
         }
 
-        if (!InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+        if (!InputReader.TryReadPositive(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", out double capacitance, out errorMessage))
         {
             return null;
         }
 
-        double rcCorner = FirstOrderFilter.CornerFromRc(resistance, capacitance);
+        double rcCorner = FirstOrderCorner.FromRcHz(resistance, capacitance);
         filterRows.Add(ResultRow.WithPrefix(rcCorner, "Hz", "f_c", mark: RowMark.Result));
         return rcCorner;
     }
@@ -308,7 +270,7 @@
     /// </summary>
     private double? DesignPart(double resistance)
     {
-        if (!InputReader.TryReadPositive(cornerText, cornerUnit, UnitOption.Frequency, "corner frequency", out double wantedHz, out errorMessage))
+        if (!InputReader.TryReadPositive(cornerText, cornerUnit, EeUnits.Frequency, "corner frequency", out double wantedHz, out errorMessage))
         {
             return null;
         }
@@ -316,12 +278,12 @@
         string symbol = usesInductor ? "L" : "C";
         string unit = usesInductor ? "H" : "F";
         double exact = usesInductor
-            ? FirstOrderFilter.InductanceForCorner(wantedHz, resistance)
-            : FirstOrderFilter.CapacitanceForCorner(wantedHz, resistance);
+            ? FirstOrderCorner.InductanceHenryFor(wantedHz, resistance)
+            : FirstOrderCorner.CapacitanceFaradFor(wantedHz, resistance);
         double standard = StandardValue.Nearest(exact, series);
         double realCorner = usesInductor
-            ? FirstOrderFilter.CornerFromRl(resistance, standard)
-            : FirstOrderFilter.CornerFromRc(resistance, standard);
+            ? FirstOrderCorner.FromRlHz(resistance, standard)
+            : FirstOrderCorner.FromRcHz(resistance, standard);
 
         filterRows.Add(ResultRow.WithPrefix(exact, unit, $"{symbol} exact"));
         filterRows.Add(ResultRow.WithPrefix(standard, unit, $"{symbol} {series}", mark: RowMark.Result));
@@ -332,7 +294,7 @@
 
     private double? ReadCheckFrequency()
     {
-        if (!InputReader.TryReadOptionalPositive(checkText, checkUnit, UnitOption.Frequency, "frequency", out double? frequency, out string? message))
+        if (!InputReader.TryReadOptionalPositive(checkText, checkUnit, EeUnits.Frequency, "frequency", out double? frequency, out string? message))
         {
             AddWarning(OptionalInputWarning.For(message!, "the gain and the phase at f"));
             return null;
@@ -430,17 +392,17 @@
         filterType = values.GetEnum("type", filterType);
         fromCorner = values.GetBool("fromCorner", fromCorner);
         resistanceText = values.Get("resistance", resistanceText);
-        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, UnitOption.Resistance);
+        resistanceUnit = values.GetUnit("resistanceUnit", resistanceUnit, EeUnits.Resistance);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
         inductanceText = values.Get("inductance", inductanceText);
-        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, UnitOption.Inductance);
+        inductanceUnit = values.GetUnit("inductanceUnit", inductanceUnit, EeUnits.Inductance);
         cornerText = values.Get("cornerFrequency", cornerText);
-        cornerUnit = values.GetUnit("cornerFrequencyUnit", cornerUnit, UnitOption.Frequency);
+        cornerUnit = values.GetUnit("cornerFrequencyUnit", cornerUnit, EeUnits.Frequency);
         series = values.GetEnum("series", series);
         checkText = values.Get("frequency", checkText);
-        checkUnit = values.GetUnit("frequencyUnit", checkUnit, UnitOption.Frequency);
+        checkUnit = values.GetUnit("frequencyUnit", checkUnit, EeUnits.Frequency);
         loadText = values.Get("loadResistance", loadText);
-        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, UnitOption.Resistance);
+        loadUnit = values.GetUnit("loadResistanceUnit", loadUnit, EeUnits.Resistance);
     }
 }

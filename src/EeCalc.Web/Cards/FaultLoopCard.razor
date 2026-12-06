@@ -9,76 +9,43 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Voltage to earth U₀ (V)
-        <input inputmode="decimal" @bind="phaseVoltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Breaker curve
-        <select @bind="curve" @bind:after="Calculate">
-            <option value="@BreakerCurve.B">B</option>
-            <option value="@BreakerCurve.C">C</option>
-            <option value="@BreakerCurve.D">D</option>
-        </select>
-    </label>
-    <label>
-        <SubscriptText Text="Rated current I_n (A)" />
-        <input inputmode="decimal" @bind="ratedAmpereText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Supply loop impedance Z_e (Ω)" />
-        <input inputmode="decimal" @bind="supplyLoopText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Voltage to earth U₀ (V)" @bind-Text="phaseVoltText" Changed="Calculate" />
+    <ChoiceField Label="Breaker curve" @bind-Value="curve" Changed="Calculate">
+        <option value="@BreakerCurve.B">B</option>
+        <option value="@BreakerCurve.C">C</option>
+        <option value="@BreakerCurve.D">D</option>
+    </ChoiceField>
+    <NumberField Label="Rated current I_n (A)" @bind-Text="ratedAmpereText" Changed="Calculate" />
+    <NumberField Label="Supply loop impedance Z_e (Ω)" @bind-Text="supplyLoopText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
-    <label>
-        Material
-        <select @bind="materialName" @bind:after="Calculate">
-            <option value="Copper">Copper</option>
-            <option value="Aluminium">Aluminium</option>
-        </select>
-    </label>
-    <label>
-        Line cross-section (mm²)
-        <input inputmode="decimal" @bind="lineAreaText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        PE cross-section (mm², optional)
-        <input inputmode="decimal" @bind="protectiveAreaText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="Material" @bind-Value="materialName" Changed="Calculate">
+        <option value="Copper">Copper</option>
+        <option value="Aluminium">Aluminium</option>
+    </ChoiceField>
+    <NumberField Label="Line cross-section (mm²)" @bind-Text="lineAreaText" Changed="Calculate" />
+    <NumberField Label="PE cross-section (mm², optional)" @bind-Text="protectiveAreaText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Cable length l
-            <input inputmode="decimal" @bind="lengthText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.CableLength" @bind-Value="lengthUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Cable length l" @bind-Text="lengthText" Units="EeUnits.CableLength" @bind-Unit="lengthUnit" Changed="Calculate" />
     </span>
-    <label>
-        Conductor temperature θ (°C)
-        <input inputmode="decimal" @bind="temperatureText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Conductor temperature θ (°C)" @bind-Text="temperatureText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Fault loop" Rows="loopRows" />
-            <ResultGroup Title="Breaker" Rows="breakerRows" />
-        </div>
-        <p class="formula">
-            Z<sub>s</sub> = Z<sub>e</sub> + R<sub>L</sub> + R<sub>PE</sub>,
-            I<sub>k1</sub> = c<sub>min</sub>·U₀ / Z<sub>s</sub> ≥ I<sub>a</sub> = k·I<sub>n</sub>,
-            l<sub>max</sub> = (c<sub>min</sub>·U₀ / I<sub>a</sub> − Z<sub>e</sub>) / (R'<sub>L</sub> + R'<sub>PE</sub>)
-        </p>
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Fault loop" Rows="loopRows" />
+        <ResultGroup Title="Breaker" Rows="breakerRows" />
     </div>
-}
+    <p class="formula">
+        Z<sub>s</sub> = Z<sub>e</sub> + R<sub>L</sub> + R<sub>PE</sub>,
+        I<sub>k1</sub> = c<sub>min</sub>·U₀ / Z<sub>s</sub> ≥ I<sub>a</sub> = k·I<sub>n</sub>,
+        l<sub>max</sub> = (c<sub>min</sub>·U₀ / I<sub>a</sub> − Z<sub>e</sub>) / (R'<sub>L</sub> + R'<sub>PE</sub>)
+    </p>
+</CardResults>
 
 @code {
     private string phaseVoltText = "230";
@@ -110,7 +77,7 @@
             || !InputReader.TryReadNotNegative(supplyLoopText, "supply loop impedance", out double supplyLoop, out errorMessage)
             || !InputReader.TryReadPositive(lineAreaText, "cross-section of the line conductor", out double lineArea, out errorMessage)
             || !InputReader.TryReadOptionalPositive(protectiveAreaText, "cross-section of the PE conductor", out double? protectiveArea, out errorMessage)
-            || !InputReader.TryReadPositive(lengthText, lengthUnit, UnitOption.CableLength, "length", out double length, out errorMessage)
+            || !InputReader.TryReadPositive(lengthText, lengthUnit, EeUnits.CableLength, "length", out double length, out errorMessage)
             || !InputReader.TryReadNumber(temperatureText, "conductor temperature", out double temperature, out errorMessage))
         {
             return;
@@ -194,7 +161,7 @@
         lineAreaText = values.Get("lineCrossSection", lineAreaText);
         protectiveAreaText = values.Get("protectiveCrossSection", protectiveAreaText);
         lengthText = values.Get("length", lengthText);
-        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, UnitOption.CableLength);
+        lengthUnit = values.GetUnit("lengthUnit", lengthUnit, EeUnits.CableLength);
         temperatureText = values.Get("conductorTemperature", temperatureText);
     }
 }

@@ -1,54 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk.BlazorWebAssembly">
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <OverrideHtmlAssetPlaceholders>true</OverrideHtmlAssetPlaceholders>
-
-    <!--
-      All numbers are read and written with a decimal point, independent of the browser language
-      (see NumberFormatting.cs). So the app needs no language data, which saves about 200 KB per first visit.
-    -->
-    <InvariantGlobalization>true</InvariantGlobalization>
-
-    <!--
-      GitHub Pages compresses the files itself and never serves the precompressed .br and .gz copies.
-      Without them, the upload is smaller, and no stale copy of index.html with the old base path is left.
-    -->
-    <CompressionEnabled>false</CompressionEnabled>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly" Version="10.0.8" />
-    <PackageReference Include="Microsoft.AspNetCore.Components.WebAssembly.DevServer" Version="10.0.8" PrivateAssets="all" />
-  </ItemGroup>
-
+  <!-- The shared settings come from calc-kit (build/CalcKit.Calculator.props, imported by Directory.Build.props). -->
   <ItemGroup>
     <ProjectReference Include="..\EeCalc.Core\EeCalc.Core.csproj" />
   </ItemGroup>
 
-  <!--
-    The folders of the project are also its namespaces. The plain C# classes are available in every file,
-    the components (Cards, Charts, Components, Layout) through _Imports.razor, because Razor only finds
-    components there.
-  -->
+  <!-- The folders of the project are also its namespaces. -->
   <ItemGroup>
     <Using Include="EeCalc.Core" />
     <Using Include="EeCalc.Web.Inputs" />
-    <Using Include="EeCalc.Web.Navigation" />
-    <Using Include="EeCalc.Web.Sharing" />
-  </ItemGroup>
-
-  <!--
-    Our own scripts get a fingerprint in their file name, like the files of Blazor itself.
-    After a deploy, the browser then never mixes an old navigation.js from its cache with the new C# code.
-    index.html refers to them as js/navigation#[.{fingerprint}].js.
-    app.css has no fingerprint, because the placeholder does not work in a <link>. Instead, the deploy
-    workflow adds the commit to its address (css/app.css?v=…), which has the same effect.
-  -->
-  <ItemGroup>
-    <StaticWebAssetFingerprintPattern Include="AppScripts" Pattern="*.js" Expression="#[.{fingerprint}]!" />
   </ItemGroup>
 
 </Project>

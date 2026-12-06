@@ -8,70 +8,42 @@
 </p>
 
 <div class="input-row">
-    <label>
-        Circuit
-        <select @bind="circuit" @bind:after="Calculate">
-            <option value="@RectifierCircuit.Bridge">Bridge</option>
-            <option value="@RectifierCircuit.CenterTap">Center tap</option>
-            <option value="@RectifierCircuit.HalfWave">Half-wave</option>
-        </select>
-    </label>
-    <label>
-        Voltage U (V RMS)
-        <input inputmode="decimal" @bind="rmsVoltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        Frequency f (Hz)
-        <input inputmode="decimal" @bind="frequencyText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
-    <label>
-        <SubscriptText Text="Diode U_F (V)" />
-        <input inputmode="decimal" @bind="diodeVoltText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <ChoiceField Label="Circuit" @bind-Value="circuit" Changed="Calculate">
+        <option value="@RectifierCircuit.Bridge">Bridge</option>
+        <option value="@RectifierCircuit.CenterTap">Center tap</option>
+        <option value="@RectifierCircuit.HalfWave">Half-wave</option>
+    </ChoiceField>
+    <NumberField Label="Voltage U (V RMS)" @bind-Text="rmsVoltText" Changed="Calculate" />
+    <NumberField Label="Frequency f (Hz)" @bind-Text="frequencyText" Changed="Calculate" />
+    <NumberField Label="Diode U_F (V)" @bind-Text="diodeVoltText" Changed="Calculate" />
 </div>
 
 <div class="input-row">
     <span class="value-unit">
-        <label>
-            Load current I
-            <input inputmode="decimal" @bind="loadText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.SmallCurrent" @bind-Value="loadUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Load current I" @bind-Text="loadText" Units="EeUnits.SmallCurrent" @bind-Unit="loadUnit" Changed="Calculate" />
     </span>
     <span class="value-unit">
-        <label>
-            Capacitance C
-            <input inputmode="decimal" @bind="capacitanceText" @bind:event="oninput" @bind:after="Calculate" />
-        </label>
-        <UnitSelect Units="UnitOption.Capacitance" @bind-Value="capacitanceUnit" @bind-Value:after="Calculate" />
+        <NumberField Label="Capacitance C" @bind-Text="capacitanceText" Units="EeUnits.Capacitance" @bind-Unit="capacitanceUnit" Changed="Calculate" />
     </span>
-    <label>
-        Wanted ΔU (V, optional)
-        <input inputmode="decimal" @bind="targetRippleText" @bind:event="oninput" @bind:after="Calculate" />
-    </label>
+    <NumberField Label="Wanted ΔU (V, optional)" @bind-Text="targetRippleText" Changed="Calculate" />
 </div>
 
-<CardMessage Error="@errorMessage" Warning="@warningMessage" />
-
-@if (ShowResults)
-{
-    <div class="@ResultsClass">
-        <div class="result-groups">
-            <ResultGroup Title="Output" Rows="outputRows" />
-            <ResultGroup Title="Diodes" Rows="diodeRows" />
-            @if (designRows.Count > 0)
-            {
-                <ResultGroup Title="For the wanted ΔU" Rows="designRows" />
-            }
-        </div>
-        <p class="formula">Û = √2·U − n·U<sub>F</sub>, ΔU = I / (f<sub>r</sub>·C) with f<sub>r</sub> = f (half-wave) or 2f, U<sub>mean</sub> = Û − ΔU/2, C = I / (f<sub>r</sub>·ΔU)</p>
-
-        @if (scale is not null)
+<CardResults Of="this">
+    <div class="result-groups">
+        <ResultGroup Title="Output" Rows="outputRows" />
+        <ResultGroup Title="Diodes" Rows="diodeRows" />
+        @if (designRows.Count > 0)
         {
-            <LinePlot Scale="scale" Curves="curves" Description="The rectified winding voltage and the capacitor voltage over two ripple periods." />
+            <ResultGroup Title="For the wanted ΔU" Rows="designRows" />
         }
     </div>
-}
+    <p class="formula">Û = √2·U − n·U<sub>F</sub>, ΔU = I / (f<sub>r</sub>·C) with f<sub>r</sub> = f (half-wave) or 2f, U<sub>mean</sub> = Û − ΔU/2, C = I / (f<sub>r</sub>·ΔU)</p>
+
+    @if (scale is not null)
+    {
+        <LinePlot Scale="scale" Curves="curves" Description="The rectified winding voltage and the capacitor voltage over two ripple periods." />
+    }
+</CardResults>
 
 @code {
     private RectifierCircuit circuit = RectifierCircuit.Bridge;
@@ -104,8 +76,8 @@
         if (!InputReader.TryReadPositive(rmsVoltText, "voltage U", out double rmsVolt, out errorMessage)
             || !InputReader.TryReadPositive(frequencyText, "frequency f", out double frequency, out errorMessage)
             || !InputReader.TryReadNotNegative(diodeVoltText, "diode voltage", out double diodeVolt, out errorMessage)
-            || !InputReader.TryReadNotNegative(loadText, loadUnit, UnitOption.SmallCurrent, "load current", out double loadAmpere, out errorMessage)
-            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, UnitOption.Capacitance, "capacitance C", out double capacitance, out errorMessage))
+            || !InputReader.TryReadNotNegative(loadText, loadUnit, EeUnits.SmallCurrent, "load current", out double loadAmpere, out errorMessage)
+            || !InputReader.TryReadPositive(capacitanceText, capacitanceUnit, EeUnits.Capacitance, "capacitance C", out double capacitance, out errorMessage))
         {
             return;
         }
@@ -248,9 +220,9 @@
         frequencyText = values.Get("frequency", frequencyText);
         diodeVoltText = values.Get("diodeVoltage", diodeVoltText);
         loadText = values.Get("loadCurrent", loadText);
-        loadUnit = values.GetUnit("loadCurrentUnit", loadUnit, UnitOption.SmallCurrent);
+        loadUnit = values.GetUnit("loadCurrentUnit", loadUnit, EeUnits.SmallCurrent);
         capacitanceText = values.Get("capacitance", capacitanceText);
-        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, UnitOption.Capacitance);
+        capacitanceUnit = values.GetUnit("capacitanceUnit", capacitanceUnit, EeUnits.Capacitance);
         targetRippleText = values.Get("ripple", targetRippleText);
     }
 }
