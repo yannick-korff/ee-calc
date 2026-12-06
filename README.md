@@ -45,7 +45,7 @@ The table lists the thirty-two calculators in seven groups.
 | signals | Waveform RMS and form factor | RMS value, rectified mean, mean, form factor and crest factor of common waveforms, and the reading of an average-responding meter. |
 | signals | Harmonics and THD | THD_F, THD_R, RMS value and power factor of a distorted current from its spectrum, and the distortion power. |
 
-All results can be copied with a click. The accepted forms of a number are listed under [Conventions](#conventions).
+All results can be copied with a click. The accepted forms of a number are listed in the [conventions of calc-kit](https://github.com/yannick-korff/calc-kit#conventions).
 
 ## Navigation
 
@@ -440,16 +440,16 @@ The practice group holds what the formula collections and daily work need most o
 
 ## Project structure
 
-The formulas are separated from the user interface and placed in a class library without any dependencies. So the formulas can be tested without a browser.
+The formulas are separated from the user interface and placed in a class library that only uses the formula helpers of calc-kit. So the formulas can be tested without a browser.
 
 ```
 src/
-  EeCalc.Core/            formulas only, no dependencies
+  EeCalc.Core/            formulas only, on top of CalcKit.Core
     Dc/                   Ohm's law, series and parallel, divider, equivalent sources
     Practice/             conductor materials, wire gauge, voltage drop, fault loop, motor, rectifier, battery,
                           LED resistor, colour code, thermal path
     Fields/               capacitor and inductor geometries, magnetic fields and circuits, induction
-    Ac/                   reactance, impedance networks, power, resonance, first-order filter
+    Ac/                   impedance networks, power, resonance, first-order filter
     Transients/           first-order switching, RLC step response
     ThreePhase/           balanced and unbalanced loads, power transformer
     Signals/              waveforms, Fourier series, harmonics
@@ -471,7 +471,7 @@ tests/
 
 The folders of EeCalc.Core follow the groups on the page. They all share the namespace `EeCalc.Core`, because a card often needs several groups. In EeCalc.Web every folder is its own namespace. The user interface only reads the inputs, calls the formulas in EeCalc.Core and formats the results.
 
-Everything that the calculators share comes from [calc-kit](https://github.com/yannick-korff/calc-kit), which sits in `lib/calc-kit` as a git submodule: the formula helpers (decibel, standard values, complex numbers, constants), the card base with its error and share handling, reading and formatting of numbers, the navigation, the layout, the start page, the general charts, `calc-kit.css` and the scripts, and the shared tests in `CalcKit.Testing`. `CalculatorApp.cs` hands the name, the texts and the card catalog to it. A change of the base is made in calc-kit and then taken over here by updating the submodule.
+Everything that the calculators share comes from [calc-kit](https://github.com/yannick-korff/calc-kit), which sits in `lib/calc-kit` as a git submodule: the formula helpers (decibel, standard values, complex numbers, constants, reactance, the corner of RC and RL filters), the card base with its error and share handling, reading and formatting of numbers, the navigation, the layout, the start page, the general charts, `calc-kit.css` and the scripts, and the shared tests in `CalcKit.Testing`. `CalculatorApp.cs` hands the name, the texts and the card catalog to it. A change of the base is made in calc-kit and then taken over here by updating the submodule.
 
 The look comes from the shared [terminal style](https://github.com/yannick-korff/terminal-style), which RF EMC Calc uses as well. `index.html` loads it from https://yannick-korff.github.io/terminal-style/v1/terminal.css before `calc-kit.css` from calc-kit and the own `app.css`. The shared style holds the colors of both themes, the font, the header and footer, the cards, the input fields, the messages and the touch rules. `calc-kit.css` holds what all calculators share but no other app needs, like the masonry layout, the navigation bar, the result tables, the complex inputs and the charts. `app.css` only holds the rules of the own cards and charts.
 
@@ -479,15 +479,15 @@ On a wide screen, `js/masonry.js` of calc-kit places every card into the column 
 
 ## Development
 
-The .NET 10 SDK is needed, in the version from `global.json` or a newer patch of it. The app is started locally with:
-
-The shared base is a git submodule, so the repository is cloned with it:
+The .NET 10 SDK is needed, in the version from `global.json` or a newer patch of it. The shared base is a git submodule, so the repository is cloned with it:
 
 ```bash
 git clone --recurse-submodules https://github.com/yannick-korff/ee-calc
 ```
 
 In a clone without it, `git submodule update --init` fetches it. To build against another copy of calc-kit, for example a working copy with changes that are not committed yet, the environment variable `CalcKitRoot` names its folder, with a slash at the end.
+
+The app is started locally with:
 
 ```bash
 dotnet run --project src/EeCalc.Web
